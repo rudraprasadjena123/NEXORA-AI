@@ -1,0 +1,986 @@
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import {
+  AlertTriangle,
+  ArrowRight,
+  Check,
+  CheckCircle2,
+  Copy,
+  Loader2,
+  RefreshCw,
+  Scale,
+  Send,
+  Square,
+  XCircle,
+} from 'lucide-react';
+import { apiFetch } from '../lib/apiClient';
+
+type TaskCategory =
+  | 'general'
+  | 'coding'
+  | 'education'
+  | 'writing'
+  | 'summarization'
+  | 'reasoning';
+
+interface ModelInfo {
+  id: string;
+  provider: string;
+  displayName: string;
+  contextWindow: number;
+  capabilities: TaskCategory[];
+  supportsStreaming: boolean;
+  configured: boolean;
+  tier?: 'free-builtin' | 'free-key' | 'local-free' | 'api-key';
+  speedHint?: string;
+}
+
+interface ProviderHealth {
+  provider: string;
+  displayName: string;
+  status: 'HEALTHY' | 'UNCONFIGURED' | 'UNAVAILABLE' | 'DEGRADED';
+  detail: string;
+  models: ModelInfo[];
+}
+
+export interface ProviderResponse {
+  modelId: string;
+  provider: string;
+  modelDisplayName: string;
+  status: 'SUCCESS' | 'TIMEOUT' | 'RATE_LIMITED' | 'UNCONFIGURED' | 'ERROR';
+  text?: string;
+  errorCode?: string;
+  errorMessage?: string;
+  latencyMs: number;
+  inputTokens?: number;
+  outputTokens?: number;
+}
+
+interface ArenaAskResult {
+  taskCategory: TaskCategory;
+  routedModels: string[];
+  responses: ProviderResponse[];
+  partialFailure: boolean;
+  dailyUsed: number;
+  dailyLimit: number;
+}
+
+interface ArenaViewProps {
+  defaultTaskCategory?: TaskCategory;
+  onResultReady?: (question: string, responses: ProviderResponse[]) => void;
+  onOpenComparison?: () => void;
+}
+
+const TASKS: { value: TaskCategory; label: string }[] = [
+  { value: 'general', label: 'General' },
+  { value: 'coding', label: 'Coding' },
+  { value: 'reasoning', label: 'Reasoning' },
+  { value: 'education', label: 'Education' },
+  { value: 'writing', label: 'Writing' },
+  { value: 'summarization', label: 'Summarization' },
+];
+
+const STARTER_PROMPTS: { label: string; task: TaskCategory; prompt: string }[] = [
+  {
+    label: 'SQL vs NoSQL',
+    task: 'coding',
+    prompt: 'Compare PostgreSQL vs Firestore for a multi-tenant SaaS app with real-time chat and analytics.',
+  },
+  {
+    label: 'Explain Recursion',
+    task: 'education',
+    prompt: 'Explain recursion vs iteration using a clear real-world analogy and a short code example.',
+  },
+  {
+    label: 'Product Strategy',
+    task: 'reasoning',
+    prompt: 'Give 3 concrete pros and cons of launching a freemium AI tool before adding paid plans.',
+  },
+];
+
+type StreamEvent =
+  | {
+      type: 'meta';
+      taskCategory: TaskCategory;
+      routedModels: string[];
+      dailyUsed: number;
+      dailyLimit: number;
+    }
+  | {
+      type: 'model.start';
+      modelId: string;
+      provider: string;
+      modelDisplayName: string;
+    }
+  | {
+      type: 'model.delta';
+      modelId: string;
+      chunk: string;
+    }
+  | {
+      type: 'model.done';
+      response: ProviderResponse;
+    }
+  | {
+      type: 'complete';
+      result: ArenaAskResult;
+    }
+  | {
+      type: 'error';
+      status?: number;
+      error: string;
+    };
+
+export function ArenaView({ defaultTaskCategory = 'general', onResultReady, onOpenComparison }: ArenaViewProps) {
+  const [providers, setProviders] = useState<ProviderHealth[]>([]);
+  const [loadingProviders, setLoadingProviders] = useState(true);
+  const [providerError, setProviderError] = useState<string | null>(null);
+  const [usage, setUsage] = useState<{ used: number; limit: number }>({ used: 0, limit: 100 });
+
+  const [prompt, setPrompt] = useState('');
+  const [lastPrompt, setLastPrompt] = useState('');
+  const [taskCategory, setTaskCategory] = useState<TaskCategory>(defaultTaskCategory);
+  const [autoRoute, setAutoRoute] = useState(true);
+  const [selectedModels, setSelectedModels] = useState<string[]>([
+    'gemini-3.5-flash-lite',
+    'openai/gpt-oss-120b',
+    'openai/gpt-oss-20b',
+  ]);
+
+  const [submitting, setSubmitting] = useState(false);
+  const [streamingModels, setStreamingModels] = useState<Record<string, boolean>>({});
+  const [regeneratingModel, setRegeneratingModel] = useState<string | null>(null);
+  const [askError, setAskError] = useState<string | null>(null);
+  const [result, setResult] = useState<ArenaAskResult | null>(null);
+  const [mobileTabIdx, setMobileTabIdx] = useState(0);
+  const [copiedModel, setCopiedModel] = useState<string | null>(null);
+  const [retryingFailed, setRetryingFailed] = useState(false);
+  const [ttftMs, setTtftMs] = useState<Record<string, number>>({});
+  const streamAbortRef = useRef<AbortController | null>(null);
+  const rafRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    setTaskCategory(defaultTaskCategory);
+  }, [defaultTaskCategory]);
+
+  useEffect(() => {
+    return () => {
+      streamAbortRef.current?.abort();
+      if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+    };
+  }, []);
+
+  const loadProviders = async (forceRefresh = false) => {
+    setLoadingProviders(true);
+    setProviderError(null);
+    try {
+      const res = await apiFetch(forceRefresh ? '/api/v1/providers?refresh=true' : '/api/v1/providers');
+      if (!res.ok) throw new Error('Failed to load providers');
+      const data = (await res.json()) as {
+        providers: ProviderHealth[];
+        usage: { used: number; limit: number };
+      };
+      setProviders(data.providers);
+      setUsage(data.usage);
+      const liveConfigured = data.providers
+        .flatMap((p) => p.models)
+        .filter((m) => m.configured)
+        .map((m) => m.id);
+      if (liveConfigured.length > 0) {
+        setSelectedModels((prev) => {
+          const validPrev = prev.filter((id) => liveConfigured.includes(id));
+          return validPrev.length >= 2 ? validPrev : liveConfigured.slice(0, 3);
+        });
+      }
+    } catch {
+      setProviderError('Unable to reach backend /api/v1/providers endpoint.');
+    } finally {
+      setLoadingProviders(false);
+    }
+  };
+
+  useEffect(() => {
+    loadProviders();
+  }, []);
+
+  const allModels = providers.flatMap((p) => p.models);
+  const activeModels = allModels.filter((m) => m.configured);
+  const optionalModels = allModels.filter((m) => !m.configured);
+
+  const toggleModel = (id: string) => {
+    setAutoRoute(false);
+    setSelectedModels((prev) =>
+      prev.includes(id) ? prev.filter((m) => m !== id) : [...prev, id]
+    );
+  };
+
+  const handleStopStream = () => {
+    streamAbortRef.current?.abort();
+  };
+
+  const runNonStreamingFallback = async (trimmed: string) => {
+    const res = await apiFetch('/api/v1/arena/ask', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        prompt: trimmed,
+        taskCategory,
+        autoRoute,
+        modelIds: autoRoute ? undefined : selectedModels,
+        idempotencyKey: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      setAskError(data?.error || 'Request failed.');
+      return;
+    }
+    const typed = data as ArenaAskResult;
+    setResult(typed);
+    setUsage({ used: typed.dailyUsed, limit: typed.dailyLimit });
+    onResultReady?.(trimmed, typed.responses);
+  };
+
+  const handleAsk = async (e: FormEvent) => {
+    e.preventDefault();
+    const trimmed = prompt.trim();
+    if (!trimmed) {
+      setAskError('Enter a question to compare across models.');
+      return;
+    }
+    if (!autoRoute && selectedModels.length === 0) {
+      setAskError('Select at least one model or enable Smart Router.');
+      return;
+    }
+
+    streamAbortRef.current?.abort();
+    const controller = new AbortController();
+    streamAbortRef.current = controller;
+
+    setAskError(null);
+    setSubmitting(true);
+    setStreamingModels({});
+    setTtftMs({});
+    setLastPrompt(trimmed);
+    setMobileTabIdx(0);
+
+    const requestStartMs = performance.now();
+    const firstTokenRecorded = new Set<string>();
+    let receivedAnyEvent = false;
+    let workingResponses: ProviderResponse[] = [];
+    let currentMeta: { taskCategory: TaskCategory; routedModels: string[]; dailyUsed: number; dailyLimit: number } = {
+      taskCategory,
+      routedModels: [],
+      dailyUsed: usage.used,
+      dailyLimit: usage.limit,
+    };
+
+    const flushWorkingResult = () => {
+      if (rafRef.current !== null) {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
+      setResult({
+        taskCategory: currentMeta.taskCategory,
+        routedModels: currentMeta.routedModels,
+        responses: [...workingResponses],
+        partialFailure: workingResponses.some((r) => r.status !== 'SUCCESS'),
+        dailyUsed: currentMeta.dailyUsed,
+        dailyLimit: currentMeta.dailyLimit,
+      });
+    };
+
+    const scheduleWorkingResult = () => {
+      if (rafRef.current !== null) return;
+      rafRef.current = requestAnimationFrame(() => {
+        rafRef.current = null;
+        setResult({
+          taskCategory: currentMeta.taskCategory,
+          routedModels: currentMeta.routedModels,
+          responses: [...workingResponses],
+          partialFailure: workingResponses.some((r) => r.status !== 'SUCCESS'),
+          dailyUsed: currentMeta.dailyUsed,
+          dailyLimit: currentMeta.dailyLimit,
+        });
+      });
+    };
+
+    try {
+      const res = await apiFetch('/api/v1/arena/stream', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
+        body: JSON.stringify({
+          prompt: trimmed,
+          taskCategory,
+          autoRoute,
+          modelIds: autoRoute ? undefined : selectedModels,
+          idempotencyKey: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        }),
+      });
+
+      const contentType = res.headers.get('content-type') || '';
+      if (!res.ok || !res.body || !contentType.includes('text/event-stream')) {
+        if (!res.ok && res.status === 400) {
+          const errBody = await res.json().catch(() => null);
+          setAskError(errBody?.error || 'Invalid request.');
+          return;
+        }
+        if (!res.ok && res.status === 429) {
+          const errBody = await res.json().catch(() => null);
+          setAskError(errBody?.error || 'Rate limit or daily quota reached.');
+          return;
+        }
+        await runNonStreamingFallback(trimmed);
+        return;
+      }
+
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+
+        const frames = buffer.split('\n\n');
+        buffer = frames.pop() ?? '';
+
+        for (const frame of frames) {
+          const dataLines = frame
+            .split('\n')
+            .map((l) => l.trim())
+            .filter((l) => l.startsWith('data:'))
+            .map((l) => l.slice(5).trim());
+          if (dataLines.length === 0) continue;
+
+          let evt: StreamEvent;
+          try {
+            evt = JSON.parse(dataLines.join('')) as StreamEvent;
+          } catch {
+            continue;
+          }
+          receivedAnyEvent = true;
+
+          if (evt.type === 'error') {
+            setAskError(evt.error || 'Streaming failed.');
+            continue;
+          }
+
+          if (evt.type === 'meta') {
+            currentMeta = {
+              taskCategory: evt.taskCategory,
+              routedModels: evt.routedModels,
+              dailyUsed: evt.dailyUsed,
+              dailyLimit: evt.dailyLimit,
+            };
+            setUsage({ used: evt.dailyUsed, limit: evt.dailyLimit });
+            flushWorkingResult();
+          } else if (evt.type === 'model.start') {
+            const exists = workingResponses.some((r) => r.modelId === evt.modelId);
+            if (!exists) {
+              workingResponses = [
+                ...workingResponses,
+                {
+                  modelId: evt.modelId,
+                  provider: evt.provider,
+                  modelDisplayName: evt.modelDisplayName,
+                  status: 'SUCCESS',
+                  text: '',
+                  latencyMs: 0,
+                },
+              ];
+            }
+            setStreamingModels((prev) => ({ ...prev, [evt.modelId]: true }));
+            flushWorkingResult();
+          } else if (evt.type === 'model.delta') {
+            if (!firstTokenRecorded.has(evt.modelId)) {
+              firstTokenRecorded.add(evt.modelId);
+              const elapsed = Math.max(1, Math.round(performance.now() - requestStartMs));
+              setTtftMs((prev) => ({ ...prev, [evt.modelId]: elapsed }));
+            }
+            workingResponses = workingResponses.map((r) =>
+              r.modelId === evt.modelId ? { ...r, text: `${r.text ?? ''}${evt.chunk}` } : r
+            );
+            scheduleWorkingResult();
+          } else if (evt.type === 'model.done') {
+            const idx = workingResponses.findIndex((r) => r.modelId === evt.response.modelId);
+            if (idx >= 0) {
+              workingResponses = workingResponses.map((r) =>
+                r.modelId === evt.response.modelId ? evt.response : r
+              );
+            } else {
+              workingResponses = [...workingResponses, evt.response];
+            }
+            setStreamingModels((prev) => {
+              const next = { ...prev };
+              delete next[evt.response.modelId];
+              return next;
+            });
+            flushWorkingResult();
+          } else if (evt.type === 'complete') {
+            if (rafRef.current !== null) {
+              cancelAnimationFrame(rafRef.current);
+              rafRef.current = null;
+            }
+            workingResponses = evt.result.responses;
+            setResult(evt.result);
+            setUsage({ used: evt.result.dailyUsed, limit: evt.result.dailyLimit });
+            setStreamingModels({});
+            onResultReady?.(trimmed, evt.result.responses);
+          }
+        }
+      }
+
+      if (!receivedAnyEvent && !controller.signal.aborted) {
+        await runNonStreamingFallback(trimmed);
+      }
+    } catch (err) {
+      const isAbort = err instanceof Error && err.name === 'AbortError';
+      if (isAbort) {
+        if (workingResponses.length > 0) {
+          flushWorkingResult();
+          onResultReady?.(trimmed, workingResponses);
+        }
+      } else if (!receivedAnyEvent) {
+        try {
+          await runNonStreamingFallback(trimmed);
+        } catch {
+          setAskError('Network error while calling Arena endpoint.');
+        }
+      } else {
+        setAskError('Stream interrupted. Partial responses were preserved.');
+      }
+    } finally {
+      if (rafRef.current !== null) {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
+      setStreamingModels({});
+      setSubmitting(false);
+      if (streamAbortRef.current === controller) {
+        streamAbortRef.current = null;
+      }
+    }
+  };
+
+  const handleRegenerateSingle = async (modelId: string) => {
+    if (!lastPrompt) return;
+    setRegeneratingModel(modelId);
+    try {
+      const res = await apiFetch('/api/v1/arena/ask', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          prompt: lastPrompt,
+          taskCategory,
+          autoRoute: false,
+          modelIds: [modelId],
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data.responses?.[0]) {
+        const updatedResp = data.responses[0] as ProviderResponse;
+        const next: ArenaAskResult = result
+          ? {
+              ...result,
+              responses: result.responses.map((r) =>
+                r.modelId === modelId ? updatedResp : r
+              ),
+              dailyUsed: data.dailyUsed,
+            }
+          : (data as ArenaAskResult);
+        setResult(next);
+        setUsage({ used: data.dailyUsed, limit: data.dailyLimit });
+        onResultReady?.(lastPrompt, next.responses);
+      }
+    } finally {
+      setRegeneratingModel(null);
+    }
+  };
+
+  const handleRetryFailed = async () => {
+    if (!lastPrompt || !result) return;
+    const failedIds = result.responses.filter((r) => r.status !== 'SUCCESS').map((r) => r.modelId);
+    if (failedIds.length === 0) return;
+    setRetryingFailed(true);
+    try {
+      const res = await apiFetch('/api/v1/arena/ask', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          prompt: lastPrompt,
+          taskCategory,
+          autoRoute: false,
+          modelIds: failedIds,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && Array.isArray(data.responses)) {
+        const updatedById = new Map<string, ProviderResponse>();
+        for (const r of data.responses as ProviderResponse[]) {
+          updatedById.set(r.modelId, r);
+        }
+        const merged = result.responses.map((r) => updatedById.get(r.modelId) ?? r);
+        const next: ArenaAskResult = {
+          ...result,
+          responses: merged,
+          partialFailure: merged.some((r) => r.status !== 'SUCCESS'),
+          dailyUsed: data.dailyUsed,
+          dailyLimit: data.dailyLimit,
+        };
+        setResult(next);
+        setUsage({ used: data.dailyUsed, limit: data.dailyLimit });
+        onResultReady?.(lastPrompt, merged);
+      }
+    } finally {
+      setRetryingFailed(false);
+    }
+  };
+
+  const handleCopy = async (modelId: string, text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedModel(modelId);
+      setTimeout(() => setCopiedModel(null), 1600);
+    } catch {
+      setCopiedModel(null);
+    }
+  };
+
+  return (
+    <div className="space-y-8">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-4">
+        <div className="space-y-1">
+          <p className="text-sm font-medium text-indigo-600 dark:text-indigo-400">
+            Multi-Model AI Arena & Smart Router
+          </p>
+          <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-slate-900 dark:text-slate-50">
+            Ask Once. Compare Side by Side.
+          </h1>
+          <p className="text-sm text-slate-600 dark:text-slate-300">
+            Streams parallel responses from Gemini, Groq, OpenRouter, OpenAI, Anthropic, and Ollama with partial-failure preservation and daily quota enforcement.
+          </p>
+        </div>
+        <div className="text-xs text-slate-500 dark:text-slate-400 tabular-nums shrink-0">
+          Daily quota: <strong className="text-slate-900 dark:text-slate-100">{usage.used} / {usage.limit}</strong>
+        </div>
+      </div>
+
+      {/* Prompt Composer */}
+      <form
+        onSubmit={handleAsk}
+        className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 p-5 space-y-5"
+      >
+        <div className="space-y-2">
+          <label htmlFor="arena-prompt" className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+            Your Prompt
+          </label>
+          <textarea
+            id="arena-prompt"
+            rows={4}
+            value={prompt}
+            onChange={(e) => setPrompt(e.target.value)}
+            onKeyDown={(e) => {
+              if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && !submitting) {
+                e.preventDefault();
+                e.currentTarget.form?.requestSubmit();
+              }
+            }}
+            placeholder="Example: Compare the trade-offs of SQL vs NoSQL for storing chat history and evaluation rubrics in a SaaS app."
+            className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 p-3.5 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 resize-y"
+          />
+          {!result && !prompt.trim() && (
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <span className="text-[11px] text-slate-500 dark:text-slate-400">Try:</span>
+              {STARTER_PROMPTS.map((starter) => (
+                <button
+                  key={starter.label}
+                  type="button"
+                  onClick={() => {
+                    setPrompt(starter.prompt);
+                    setTaskCategory(starter.task);
+                  }}
+                  className="px-2.5 py-1 text-[11px] rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-600 dark:text-slate-300 hover:border-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 transition-colors cursor-pointer"
+                >
+                  {starter.label}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Task Router & Model Selector */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+          <div className="lg:col-span-4 space-y-2">
+            <label htmlFor="arena-task" className="block text-xs font-medium text-slate-600 dark:text-slate-400">
+              Task Category (Smart Router)
+            </label>
+            <select
+              id="arena-task"
+              value={taskCategory}
+              onChange={(e) => setTaskCategory(e.target.value as TaskCategory)}
+              className="w-full h-10 px-3 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100"
+            >
+              {TASKS.map((t) => (
+                <option key={t.value} value={t.value}>
+                  {t.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="lg:col-span-8 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-medium text-slate-600 dark:text-slate-400">
+                Target Models ({activeModels.length} ready now · {optionalModels.length} unconfigured)
+              </span>
+              <div className="flex items-center gap-2">
+                {activeModels.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAutoRoute(false);
+                      setSelectedModels(activeModels.slice(0, 4).map((m) => m.id));
+                    }}
+                    className="text-xs font-medium px-2.5 py-1 rounded-md border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                  >
+                    Select Ready Free ({Math.min(activeModels.length, 4)})
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setAutoRoute((a) => !a)}
+                  className={`text-xs font-medium px-2.5 py-1 rounded-md border transition-colors cursor-pointer ${
+                    autoRoute
+                      ? 'border-indigo-500 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300'
+                      : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  {autoRoute ? 'Smart Router: On' : 'Smart Router: Off'}
+                </button>
+              </div>
+            </div>
+
+            {activeModels.length > 0 && (
+              <div className="flex flex-wrap gap-2">
+                {activeModels.map((m) => {
+                  const selected = autoRoute || selectedModels.includes(m.id);
+                  return (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => toggleModel(m.id)}
+                      className={`px-3 py-1.5 text-xs rounded-md border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                        selected
+                          ? 'border-indigo-500 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 font-medium'
+                          : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-300 hover:border-slate-400'
+                      }`}
+                    >
+                      {m.displayName}
+                      {m.speedHint ? ` · ${m.speedHint}` : ''}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {optionalModels.length > 0 && (
+              <details className="text-xs">
+                <summary className="cursor-pointer text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 select-none">
+                  Additional providers & local models ({optionalModels.length}: OpenAI, Anthropic, Ollama)
+                </summary>
+                <div className="flex flex-wrap gap-2 mt-2">
+                  {optionalModels.map((m) => {
+                    const selected = !autoRoute && selectedModels.includes(m.id);
+                    return (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => toggleModel(m.id)}
+                        className={`px-2.5 py-1 text-[11px] rounded-md border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                          selected
+                            ? 'border-indigo-500 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 font-medium'
+                            : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-600 dark:text-slate-400 hover:border-slate-400'
+                        }`}
+                      >
+                        {m.displayName}
+                      </button>
+                    );
+                  })}
+                </div>
+              </details>
+            )}
+          </div>
+        </div>
+
+        {askError && (
+          <div className="rounded-lg border border-red-200 dark:border-red-900/70 bg-red-50 dark:bg-red-950/30 px-3.5 py-2.5 text-xs text-red-700 dark:text-red-300">
+            {askError}
+          </div>
+        )}
+
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            Press Ctrl/⌘ + Enter to run. Partial failures stay visible so healthy responses are never lost.
+          </p>
+          <div className="flex items-center gap-2 shrink-0">
+            {submitting && (
+              <button
+                type="button"
+                onClick={handleStopStream}
+                className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-sm font-medium rounded-lg border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <Square className="w-3.5 h-3.5 fill-current" />
+                Stop
+              </button>
+            )}
+            <button
+              type="submit"
+              disabled={submitting}
+              className="inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-medium rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              {submitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
+              {submitting ? 'Streaming...' : 'Run Arena Query'}
+            </button>
+          </div>
+        </div>
+      </form>
+
+      {/* Results Area */}
+      {result && (
+        <section className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-3">
+            <div>
+              <h2 className="text-base font-semibold text-slate-900 dark:text-slate-50">
+                Side-by-Side Model Responses
+              </h2>
+              <div className="text-xs text-slate-500 dark:text-slate-400">
+                Task: {result.taskCategory} · {result.responses.length} model{result.responses.length === 1 ? '' : 's'}
+                {result.partialFailure ? ' · Partial failure reported' : ''}
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {result.partialFailure && !submitting && (
+                <button
+                  type="button"
+                  onClick={handleRetryFailed}
+                  disabled={retryingFailed}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/30 text-amber-800 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-950/60 disabled:opacity-60 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${retryingFailed ? 'animate-spin' : ''}`} />
+                  Retry Failed ({result.responses.filter((r) => r.status !== 'SUCCESS').length})
+                </button>
+              )}
+              {onOpenComparison && result.responses.some((r) => r.status === 'SUCCESS') && (
+                <button
+                  type="button"
+                  onClick={onOpenComparison}
+                  className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <Scale className="w-3.5 h-3.5" />
+                  Evaluate & Debate
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Mobile segmented tab switcher */}
+          {result.responses.length > 1 && (
+            <div className="flex md:hidden items-center gap-1 p-1 rounded-lg bg-slate-200/70 dark:bg-slate-800/80 overflow-x-auto">
+              {result.responses.map((resp, idx) => (
+                <button
+                  key={resp.modelId}
+                  type="button"
+                  onClick={() => setMobileTabIdx(idx)}
+                  className={`px-3 py-1.5 text-xs font-medium rounded-md whitespace-nowrap shrink-0 cursor-pointer ${
+                    mobileTabIdx === idx
+                      ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs'
+                      : 'text-slate-600 dark:text-slate-400'
+                  }`}
+                >
+                  {resp.modelDisplayName}
+                </button>
+              ))}
+            </div>
+          )}
+
+          <div
+            className={`grid grid-cols-1 gap-5 ${
+              result.responses.length === 1
+                ? 'md:grid-cols-1'
+                : result.responses.length === 2
+                ? 'md:grid-cols-2'
+                : 'md:grid-cols-2 xl:grid-cols-3'
+            }`}
+          >
+            {result.responses.map((resp, idx) => {
+              const hiddenOnMobile = result.responses.length > 1 && idx !== mobileTabIdx;
+              return (
+                <article
+                  key={resp.modelId}
+                  className={`${hiddenOnMobile ? 'hidden md:flex' : 'flex'} flex-col rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 overflow-hidden`}
+                >
+                  <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">
+                        {resp.modelDisplayName}
+                      </h3>
+                      <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400 tabular-nums">
+                        {resp.provider}
+                        {streamingModels[resp.modelId] && ttftMs[resp.modelId]
+                          ? ` · first token ${ttftMs[resp.modelId].toLocaleString()} ms`
+                          : ` · ${resp.latencyMs.toLocaleString()} ms`}
+                        {ttftMs[resp.modelId] && !streamingModels[resp.modelId]
+                          ? ` (TTFT ${ttftMs[resp.modelId].toLocaleString()} ms)`
+                          : ''}
+                        {resp.outputTokens ? ` · ${resp.outputTokens} out tokens` : ''}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {resp.text && (
+                        <button
+                          type="button"
+                          onClick={() => handleCopy(resp.modelId, resp.text!)}
+                          className="p-1.5 rounded border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                          aria-label={`Copy ${resp.modelDisplayName} response`}
+                        >
+                          {copiedModel === resp.modelId ? (
+                            <Check className="w-3.5 h-3.5 text-emerald-600" />
+                          ) : (
+                            <Copy className="w-3.5 h-3.5" />
+                          )}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => handleRegenerateSingle(resp.modelId)}
+                        disabled={regeneratingModel === resp.modelId}
+                        className="p-1.5 rounded border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-50 cursor-pointer"
+                        aria-label={`Regenerate ${resp.modelDisplayName}`}
+                      >
+                        <RefreshCw
+                          className={`w-3.5 h-3.5 ${
+                            regeneratingModel === resp.modelId ? 'animate-spin' : ''
+                          }`}
+                        />
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="p-4 flex-1 text-sm leading-relaxed">
+                    {streamingModels[resp.modelId] ? (
+                      <div className="whitespace-pre-wrap text-slate-800 dark:text-slate-200">
+                        {resp.text ? (
+                          <>
+                            {resp.text}
+                            <span
+                              className="inline-block w-1.5 h-4 ml-0.5 align-middle bg-indigo-600 dark:bg-indigo-400 animate-pulse"
+                              aria-hidden="true"
+                            />
+                          </>
+                        ) : (
+                          <span className="inline-flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            Waiting for first token...
+                          </span>
+                        )}
+                      </div>
+                    ) : resp.status === 'SUCCESS' && resp.text ? (
+                      <div className="whitespace-pre-wrap text-slate-800 dark:text-slate-200">
+                        {resp.text}
+                      </div>
+                    ) : (
+                      <div className="space-y-2 text-xs text-slate-600 dark:text-slate-400">
+                        <div className="inline-flex items-center gap-1.5 font-semibold text-amber-700 dark:text-amber-400">
+                          <AlertTriangle className="w-4 h-4" />
+                          <span>{resp.status.replace('_', ' ')}</span>
+                        </div>
+                        <p>{resp.errorMessage || 'Provider could not complete this request.'}</p>
+                        {resp.errorCode && (
+                          <div className="font-mono text-[11px] text-slate-400">
+                            Code: {resp.errorCode}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      {/* Provider Availability Table */}
+      <section className="space-y-3">
+        <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-2.5">
+          <h2 className="text-base font-semibold text-slate-900 dark:text-slate-50">
+            Server Provider Availability
+          </h2>
+          <button
+            type="button"
+            onClick={() => loadProviders(true)}
+            disabled={loadingProviders}
+            className="inline-flex items-center gap-1.5 text-xs text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${loadingProviders ? 'animate-spin' : ''}`} />
+            Refresh
+          </button>
+        </div>
+
+        {providerError ? (
+          <div className="rounded-lg border border-red-200 dark:border-red-900/70 bg-red-50 dark:bg-red-950/30 p-4 text-xs text-red-700 dark:text-red-300">
+            {providerError}
+          </div>
+        ) : (
+          <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70">
+            <table className="w-full text-left border-collapse text-sm">
+              <thead>
+                <tr className="border-b border-slate-200 dark:border-slate-800 text-xs font-semibold text-slate-500 dark:text-slate-400">
+                  <th className="py-2.5 px-4 whitespace-nowrap">Provider</th>
+                  <th className="py-2.5 px-4 whitespace-nowrap">Status</th>
+                  <th className="py-2.5 px-4">Details</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+                {providers.map((p) => (
+                  <tr key={p.provider}>
+                    <td className="py-3 px-4 font-medium text-slate-900 dark:text-slate-100 whitespace-nowrap">
+                      {p.displayName}
+                    </td>
+                    <td className="py-3 px-4 whitespace-nowrap text-xs">
+                      {p.status === 'HEALTHY' ? (
+                        <span className="inline-flex items-center gap-1.5 text-emerald-700 dark:text-emerald-400 font-medium">
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          Healthy
+                        </span>
+                      ) : p.status === 'DEGRADED' ? (
+                        <span className="inline-flex items-center gap-1.5 text-amber-700 dark:text-amber-400 font-medium">
+                          <AlertTriangle className="w-3.5 h-3.5" />
+                          Cooling Down
+                        </span>
+                      ) : p.status === 'UNCONFIGURED' ? (
+                        <span className="inline-flex items-center gap-1.5 text-amber-700 dark:text-amber-400 font-medium">
+                          <AlertTriangle className="w-3.5 h-3.5" />
+                          Unconfigured
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1.5 text-red-700 dark:text-red-400 font-medium">
+                          <XCircle className="w-3.5 h-3.5" />
+                          Unavailable
+                        </span>
+                      )}
+                    </td>
+                    <td className="py-3 px-4 text-xs text-slate-600 dark:text-slate-300">{p.detail}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}

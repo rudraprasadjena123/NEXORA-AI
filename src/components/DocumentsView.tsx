@@ -1,0 +1,319 @@
+import { useRef, useState, type ChangeEvent, type DragEvent, type FormEvent } from 'react';
+import { FileText, Loader2, UploadCloud, X } from 'lucide-react';
+import { apiFetch } from '../lib/apiClient';
+
+interface DocumentsViewProps {
+  onDocumentAnalyzed?: (entry: { filename: string; mode: string; question: string; answer: string }) => void;
+  reopenedEntry?: { title: string; question: string; answer: string } | null;
+}
+
+const MAX_BYTES = 10 * 1024 * 1024;
+const ALLOWED_EXTS = ['.pdf', '.txt', '.md', '.csv'];
+
+function inferMime(file: File): string {
+  if (file.type) return file.type;
+  const lower = file.name.toLowerCase();
+  if (lower.endsWith('.pdf')) return 'application/pdf';
+  if (lower.endsWith('.md')) return 'text/markdown';
+  if (lower.endsWith('.csv')) return 'text/csv';
+  return 'text/plain';
+}
+
+export function DocumentsView({ onDocumentAnalyzed, reopenedEntry }: DocumentsViewProps) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [previewText, setPreviewText] = useState<string | null>(null);
+  const [pdfBase64, setPdfBase64] = useState<string | null>(null);
+  const [mode, setMode] = useState<'summarize' | 'qa'>('summarize');
+  const [question, setQuestion] = useState('');
+  const [dragActive, setDragActive] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [result, setResult] = useState<{
+    filename: string;
+    answer: string;
+    chunkCount: number;
+    latencyMs: number;
+    modelUsed: string;
+  } | null>(null);
+
+  const displayedResult =
+    result ??
+    (reopenedEntry
+      ? {
+          filename: reopenedEntry.title,
+          answer: reopenedEntry.answer,
+          chunkCount: 0,
+          latencyMs: 0,
+          modelUsed: 'Saved session',
+        }
+      : null);
+
+  const loadFile = async (file: File) => {
+    setError(null);
+    setResult(null);
+    const lower = file.name.toLowerCase();
+    if (!ALLOWED_EXTS.some((ext) => lower.endsWith(ext))) {
+      setError('Unsupported file format. Choose a PDF, TXT, Markdown (.md), or CSV file.');
+      return;
+    }
+    if (file.size === 0 || file.size > MAX_BYTES) {
+      setError('File size must be between 1 byte and 10 MB.');
+      return;
+    }
+
+    setSelectedFile(file);
+    if (lower.endsWith('.pdf')) {
+      setPreviewText(null);
+      const reader = new FileReader();
+      reader.onload = () => {
+        const str = typeof reader.result === 'string' ? reader.result : '';
+        const base64 = str.includes(',') ? str.split(',')[1] : str;
+        setPdfBase64(base64);
+      };
+      reader.readAsDataURL(file);
+    } else {
+      setPdfBase64(null);
+      const text = await file.text();
+      setPreviewText(text);
+    }
+  };
+
+  const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) loadFile(file);
+  };
+
+  const handleDrop = (e: DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    setDragActive(false);
+    const file = e.dataTransfer.files?.[0];
+    if (file) loadFile(file);
+  };
+
+  const handleAnalyze = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!selectedFile) {
+      setError('Upload a document first.');
+      return;
+    }
+    if (mode === 'qa' && !question.trim()) {
+      setError('Enter a question about the document.');
+      return;
+    }
+
+    setError(null);
+    setLoading(true);
+    try {
+      const mimeType = inferMime(selectedFile);
+      const res = await apiFetch('/api/v1/documents/analyze', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          filename: selectedFile.name,
+          mimeType,
+          mode,
+          question: mode === 'summarize' ? 'Summarize this document' : question.trim(),
+          textContent: previewText ?? undefined,
+          pdfBase64: pdfBase64 ?? undefined,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data?.error || 'Document analysis failed.');
+        return;
+      }
+      setResult(data);
+      onDocumentAnalyzed?.({
+        filename: selectedFile.name,
+        mode,
+        question: mode === 'summarize' ? `Summarize ${selectedFile.name}` : question.trim(),
+        answer: data.answer,
+      });
+    } catch {
+      setError('Network error while calling /api/v1/documents/analyze.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="space-y-8">
+      <div className="border-b border-slate-200 dark:border-slate-800 pb-4 space-y-1">
+        <p className="text-sm font-medium text-indigo-600 dark:text-indigo-400">
+          Phase 6 Live · Document Intelligence
+        </p>
+        <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-slate-900 dark:text-slate-50">
+          Upload, Summarize & Ask Questions
+        </h1>
+        <p className="text-sm text-slate-600 dark:text-slate-300">
+          Analyze PDF, TXT, Markdown, or CSV files up to 10 MB with chunked context grounding via Gemini (Spring Boot Apache Tika extractor included in <span className="font-mono text-xs">/nexora-backend</span>).
+        </p>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* Upload & Controls */}
+        <form
+          onSubmit={handleAnalyze}
+          className="lg:col-span-6 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 p-5 space-y-5"
+        >
+          <div
+            onDragOver={(e) => {
+              e.preventDefault();
+              setDragActive(true);
+            }}
+            onDragLeave={() => setDragActive(false)}
+            onDrop={handleDrop}
+            onClick={() => inputRef.current?.click()}
+            role="button"
+            tabIndex={0}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') inputRef.current?.click();
+            }}
+            className={`rounded-lg border-2 border-dashed p-8 text-center cursor-pointer transition-colors ${
+              dragActive
+                ? 'border-indigo-500 bg-indigo-50/60 dark:bg-indigo-950/30'
+                : 'border-slate-300 dark:border-slate-700 hover:border-indigo-400'
+            }`}
+          >
+            <input
+              ref={inputRef}
+              type="file"
+              accept=".pdf,.txt,.md,.csv"
+              onChange={handleFileChange}
+              className="hidden"
+            />
+            <UploadCloud className="w-8 h-8 text-indigo-600 dark:text-indigo-400 mx-auto" />
+            <p className="mt-3 text-sm font-medium text-slate-900 dark:text-slate-100">
+              Drop a file here or click to browse
+            </p>
+            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+              PDF, TXT, Markdown, CSV · Maximum 10 MB
+            </p>
+          </div>
+
+          {selectedFile && (
+            <div className="flex items-center justify-between gap-3 rounded-md border border-slate-200 dark:border-slate-800 px-3.5 py-2.5 text-xs">
+              <div className="flex items-center gap-2 min-w-0">
+                <FileText className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
+                <span className="font-mono font-medium truncate text-slate-900 dark:text-slate-100">
+                  {selectedFile.name}
+                </span>
+                <span className="text-slate-500 dark:text-slate-400 shrink-0 tabular-nums">
+                  ({Math.max(1, Math.round(selectedFile.size / 1024))} KB)
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedFile(null);
+                  setPreviewText(null);
+                  setPdfBase64(null);
+                  setResult(null);
+                }}
+                className="p-1 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+                aria-label="Remove file"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          )}
+
+          <div className="flex items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-800 w-fit">
+            {(['summarize', 'qa'] as const).map((m) => (
+              <button
+                key={m}
+                type="button"
+                onClick={() => setMode(m)}
+                className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer ${
+                  mode === m
+                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs'
+                    : 'text-slate-600 dark:text-slate-400'
+                }`}
+              >
+                {m === 'summarize' ? 'Summarize' : 'Ask Question'}
+              </button>
+            ))}
+          </div>
+
+          {mode === 'qa' && (
+            <div className="space-y-1.5">
+              <label htmlFor="doc-question" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+                Question about this document
+              </label>
+              <textarea
+                id="doc-question"
+                rows={3}
+                value={question}
+                onChange={(e) => setQuestion(e.target.value)}
+                placeholder="Example: What are the key risks or deadlines mentioned in this file?"
+                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 p-3 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400"
+              />
+            </div>
+          )}
+
+          {error && (
+            <div className="rounded-lg border border-red-200 dark:border-red-900/70 bg-red-50 dark:bg-red-950/30 p-3 text-xs text-red-700 dark:text-red-300">
+              {error}
+            </div>
+          )}
+
+          <button
+            type="submit"
+            disabled={loading || !selectedFile}
+            className="w-full py-2.5 px-4 text-sm font-medium rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white inline-flex items-center justify-center gap-2 cursor-pointer"
+          >
+            {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
+            {loading ? 'Analyzing Document...' : mode === 'summarize' ? 'Summarize Document' : 'Answer Question'}
+          </button>
+        </form>
+
+        {/* Preview & Output */}
+        <div className="lg:col-span-6 space-y-5">
+          {previewText && (
+            <section className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 overflow-hidden">
+              <div className="px-4 py-2.5 border-b border-slate-200 dark:border-slate-800 text-xs font-medium text-slate-600 dark:text-slate-400">
+                Extracted Text Preview (first 1,200 chars)
+              </div>
+              <pre className="p-4 text-xs font-mono leading-relaxed whitespace-pre-wrap max-h-48 overflow-y-auto text-slate-700 dark:text-slate-300">
+                {previewText.slice(0, 1200)}
+                {previewText.length > 1200 ? '\n…' : ''}
+              </pre>
+            </section>
+          )}
+
+          <section className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 p-5 space-y-3 min-h-[200px]">
+            <div className="flex items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800 pb-2.5">
+              <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">
+                {displayedResult ? `Analysis Result · ${displayedResult.filename}` : 'Analysis Result'}
+              </h2>
+              {displayedResult && (
+                <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400 tabular-nums shrink-0">
+                  {displayedResult.chunkCount > 0
+                    ? `${displayedResult.modelUsed} · ${displayedResult.chunkCount} chunk${displayedResult.chunkCount === 1 ? '' : 's'} · ${displayedResult.latencyMs.toLocaleString()} ms`
+                    : displayedResult.modelUsed}
+                </span>
+              )}
+            </div>
+            {displayedResult ? (
+              <div className="space-y-2">
+                {!result && reopenedEntry?.question && (
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Prompt: <span className="text-slate-700 dark:text-slate-300">{reopenedEntry.question}</span>
+                  </p>
+                )}
+                <div className="text-sm leading-relaxed whitespace-pre-wrap text-slate-800 dark:text-slate-200">
+                  {displayedResult.answer}
+                </div>
+              </div>
+            ) : (
+              <p className="text-xs text-slate-500 dark:text-slate-400 py-8 text-center">
+                Upload a supported file and run Summarize or Ask Question to see grounded results here.
+              </p>
+            )}
+          </section>
+        </div>
+      </div>
+    </div>
+  );
+}

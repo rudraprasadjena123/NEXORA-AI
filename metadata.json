@@ -1,0 +1,6 @@
+{
+  "name": "NEXORA AI",
+  "description": "One Question. Multiple Minds. Better Decisions. Phase 1 Architecture, 17-Table MySQL 8 ER Diagram, Project Structure, UI Design System & Phased Roadmap.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
