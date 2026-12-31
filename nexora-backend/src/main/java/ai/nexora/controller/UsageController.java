@@ -1,7 +1,5 @@
 package ai.nexora.controller;
 
-import ai.nexora.dto.ApiDtos.ProviderUsageRow;
-import ai.nexora.dto.ApiDtos.RecentUsageRow;
 import ai.nexora.entity.AiProvider;
 import ai.nexora.entity.UsageLog;
 import ai.nexora.exception.GlobalExceptionHandler.ApiException;
@@ -70,35 +68,56 @@ public class UsageController {
         Map<String, String> providerKeysById = providerRepository.findAll().stream()
                 .collect(Collectors.toMap(AiProvider::getId, AiProvider::getProviderKey, (a, b) -> a));
 
-        List<ProviderUsageRow> byProvider = usageLogRepository.aggregateByProviderForUser(userId).stream()
+        List<Map<String, Object>> byProvider = usageLogRepository.aggregateByProviderForUser(userId).stream()
                 .map(row -> {
                     String pid = String.valueOf(row[0]);
-                    return new ProviderUsageRow(
-                            pid,
-                            providerKeysById.getOrDefault(pid, "unknown"),
-                            ((Number) row[1]).longValue(),
-                            ((Number) row[2]).longValue(),
-                            ((Number) row[3]).longValue(),
-                            ((Number) row[4]).longValue(),
-                            ((Number) row[5]).doubleValue()
-                    );
+                    String pKey = providerKeysById.getOrDefault(pid, "unknown");
+                    long total = ((Number) row[1]).longValue();
+                    long succeeded = ((Number) row[2]).longValue();
+                    long inTok = ((Number) row[3]).longValue();
+                    long outTok = ((Number) row[4]).longValue();
+                    double avgLatency = ((Number) row[5]).doubleValue();
+
+                    Map<String, Object> item = new LinkedHashMap<>();
+                    // Canonical backend fields (backward compatibility)
+                    item.put("providerId", pid);
+                    item.put("providerKey", pKey);
+                    item.put("totalCalls", total);
+                    item.put("successCalls", succeeded);
+                    item.put("inputTokens", inTok);
+                    item.put("outputTokens", outTok);
+                    item.put("avgLatencyMs", Math.round(avgLatency));
+                    // Frontend UsageView aliases
+                    item.put("provider", pKey);
+                    item.put("total", total);
+                    item.put("succeeded", succeeded);
+                    item.put("failed", Math.max(0L, total - succeeded));
+                    return item;
                 })
                 .toList();
 
-        List<RecentUsageRow> recentLogs = usageLogRepository
+        List<Map<String, Object>> recentLogs = usageLogRepository
                 .findByUserIdOrderByCreatedAtDesc(userId, PageRequest.of(0, 25)).stream()
-                .map(u -> new RecentUsageRow(
-                        u.getId(),
-                        u.getProviderId(),
-                        u.getModelId(),
-                        u.getRequestType().name(),
-                        u.getOutcome().name(),
-                        u.getInputTokens(),
-                        u.getOutputTokens(),
-                        u.getLatencyMs(),
-                        u.getErrorSummary(),
-                        u.getCreatedAt()
-                ))
+                .map(u -> {
+                    String pKey = providerKeysById.getOrDefault(u.getProviderId(), "unknown");
+                    Map<String, Object> item = new LinkedHashMap<>();
+                    item.put("id", u.getId());
+                    item.put("providerId", u.getProviderId());
+                    item.put("provider", pKey);
+                    item.put("modelId", u.getModelId() == null ? "" : u.getModelId());
+                    item.put("requestType", u.getRequestType().name());
+                    item.put("outcome", u.getOutcome().name());
+                    item.put("inputTokens", u.getInputTokens());
+                    item.put("outputTokens", u.getOutputTokens());
+                    item.put("latencyMs", u.getLatencyMs() == null ? 0 : u.getLatencyMs());
+                    item.put("errorSummary", u.getErrorSummary());
+                    if (u.getErrorSummary() != null && !u.getErrorSummary().isBlank()) {
+                        item.put("errorCode", u.getErrorSummary());
+                    }
+                    item.put("createdAt", u.getCreatedAt());
+                    item.put("timestamp", u.getCreatedAt().toString());
+                    return item;
+                })
                 .toList();
 
         Map<String, Object> result = new LinkedHashMap<>();

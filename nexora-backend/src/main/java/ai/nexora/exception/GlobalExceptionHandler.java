@@ -13,6 +13,8 @@ import org.springframework.security.core.AuthenticationException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.support.MissingServletRequestPartException;
 
 import java.net.URI;
 import java.util.Map;
@@ -58,6 +60,18 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(IllegalArgumentException.class)
     public ProblemDetail handleIllegalArgument(IllegalArgumentException ex, HttpServletRequest request) {
         return buildProblem(HttpStatus.BAD_REQUEST, "Invalid Request", ex.getMessage(), request);
+    }
+
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ProblemDetail handleMaxUploadSize(MaxUploadSizeExceededException ex, HttpServletRequest request) {
+        return buildProblem(HttpStatus.PAYLOAD_TOO_LARGE, "Payload Too Large",
+                "Uploaded file exceeds the maximum allowed size (10 MB).", request);
+    }
+
+    @ExceptionHandler(MissingServletRequestPartException.class)
+    public ProblemDetail handleMissingPart(MissingServletRequestPartException ex, HttpServletRequest request) {
+        return buildProblem(HttpStatus.BAD_REQUEST, "Missing File Part",
+                "Required multipart field '" + ex.getRequestPartName() + "' is missing.", request);
     }
 
     @ExceptionHandler(IllegalStateException.class)

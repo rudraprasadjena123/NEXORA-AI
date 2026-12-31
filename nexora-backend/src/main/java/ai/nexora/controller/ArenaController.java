@@ -213,6 +213,8 @@ public class ArenaController {
     private void logResponse(String userId, UsageLog.RequestType type, AIProvider.ProviderResponse r) {
         UsageLog.Outcome outcome = switch (r.status()) {
             case "SUCCESS" -> UsageLog.Outcome.SUCCESS;
+            case "PARTIAL" -> UsageLog.Outcome.PARTIAL;
+            case "CANCELLED" -> UsageLog.Outcome.CANCELLED;
             case "TIMEOUT" -> UsageLog.Outcome.TIMEOUT;
             case "RATE_LIMITED" -> UsageLog.Outcome.RATE_LIMITED;
             default -> UsageLog.Outcome.ERROR;

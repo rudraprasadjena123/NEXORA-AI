@@ -39,7 +39,7 @@ class FlywayMigrationTest {
                 .load();
 
         var result = flyway.migrate();
-        assertTrue(result.migrationsExecuted >= 5, "Expected V1–V5 migrations to run.");
+        assertTrue(result.migrationsExecuted >= 6, "Expected V1–V6 migrations to run.");
 
         try (Connection conn = DriverManager.getConnection(jdbcUrl, username, password);
              Statement stmt = conn.createStatement()) {
@@ -66,6 +66,43 @@ class FlywayMigrationTest {
                 assertTrue(rs.next());
                 assertEquals("DELETED", rs.getString("reason"));
                 assertEquals("FAILED", rs.getString("remote_delete_status"));
+            }
+
+            // Verify V6 enum expansion on model_responses.status and usage_logs
+            stmt.executeUpdate("INSERT INTO conversations (id, user_id, title, mode) VALUES ('c-1', 'u-1', 'Test', 'ARENA')");
+            stmt.executeUpdate("INSERT INTO messages (id, conversation_id, sender_type, task_category, content) VALUES ('m-1', 'c-1', 'USER', 'GENERAL', 'hi')");
+
+            String modelId;
+            String providerId;
+            try (ResultSet rs = stmt.executeQuery("SELECT id, provider_id FROM ai_models LIMIT 1")) {
+                assertTrue(rs.next());
+                modelId = rs.getString("id");
+                providerId = rs.getString("provider_id");
+            }
+
+            stmt.executeUpdate("INSERT INTO model_responses (id, message_id, model_id, round_number, status, response_text) "
+                    + "VALUES ('r-partial', 'm-1', '" + modelId + "', 1, 'PARTIAL', 'half')");
+            stmt.executeUpdate("INSERT INTO model_responses (id, message_id, model_id, round_number, status, response_text) "
+                    + "VALUES ('r-cancel', 'm-1', '" + modelId + "', 1, 'CANCELLED', NULL)");
+
+            stmt.executeUpdate("INSERT INTO usage_logs (user_id, provider_id, model_id, request_type, outcome) "
+                    + "VALUES ('u-1', '" + providerId + "', '" + modelId + "', 'ARENA', 'PARTIAL')");
+            stmt.executeUpdate("INSERT INTO usage_logs (user_id, provider_id, model_id, request_type, outcome) "
+                    + "VALUES ('u-1', '" + providerId + "', '" + modelId + "', 'RESEARCH', 'CANCELLED')");
+
+            try (ResultSet rs = stmt.executeQuery("SELECT COUNT(*) FROM model_responses WHERE status IN ('PARTIAL', 'CANCELLED')")) {
+                assertTrue(rs.next());
+                assertEquals(2, rs.getInt(1), "V6 must allow PARTIAL and CANCELLED in model_responses.status.");
+            }
+
+            try (ResultSet rs = stmt.executeQuery("SELECT COUNT(*) FROM usage_logs WHERE outcome IN ('PARTIAL', 'CANCELLED')")) {
+                assertTrue(rs.next());
+                assertEquals(2, rs.getInt(1), "V6 must allow PARTIAL and CANCELLED in usage_logs.outcome.");
+            }
+
+            try (ResultSet rs = stmt.executeQuery("SELECT COUNT(*) FROM usage_logs WHERE request_type = 'RESEARCH'")) {
+                assertTrue(rs.next());
+                assertEquals(1, rs.getInt(1), "V6 must allow RESEARCH in usage_logs.request_type.");
             }
         }
     }

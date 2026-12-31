@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { RefreshCw, BarChart3 } from 'lucide-react';
-import { apiFetch } from '../lib/apiClient';
+import { isRemoteBackendConfigured } from '../lib/apiClient';
+import { nexoraApi } from '../lib/nexoraApi';
 import { loadCloudUsageSummary } from '../lib/firestoreStore';
 import {
   BarChart,
@@ -49,13 +50,12 @@ export function UsageView({ userId }: { userId?: string | null }) {
     setLoading(true);
     setError(null);
     try {
-      if (userId) {
+      if (isRemoteBackendConfigured() || !userId) {
+        const remote = await nexoraApi.getUsageSummary();
+        setSummary(remote);
+      } else {
         const cloud = await loadCloudUsageSummary(userId);
         setSummary(cloud);
-      } else {
-        const res = await apiFetch('/api/v1/usage/summary');
-        if (!res.ok) throw new Error('Failed');
-        setSummary((await res.json()) as UsageSummary);
       }
     } catch {
       setError('Unable to load usage analytics right now.');

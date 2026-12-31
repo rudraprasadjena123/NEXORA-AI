@@ -1,6 +1,7 @@
 import { useRef, useState, type ChangeEvent, type DragEvent, type FormEvent } from 'react';
 import { FileText, Loader2, UploadCloud, X } from 'lucide-react';
-import { apiFetch } from '../lib/apiClient';
+import { isRemoteBackendConfigured, ApiError } from '../lib/apiClient';
+import { nexoraApi } from '../lib/nexoraApi';
 import { FormattedResponse } from './FormattedResponse';
 
 interface DocumentsViewProps {
@@ -9,12 +10,14 @@ interface DocumentsViewProps {
 }
 
 const MAX_BYTES = 10 * 1024 * 1024;
-const ALLOWED_EXTS = ['.pdf', '.txt', '.md', '.csv'];
+const PREVIEW_ALLOWED_EXTS = ['.pdf', '.txt', '.md', '.csv'];
+const REMOTE_ALLOWED_EXTS = ['.pdf', '.docx', '.txt', '.md', '.csv'];
 
 function inferMime(file: File): string {
   if (file.type) return file.type;
   const lower = file.name.toLowerCase();
   if (lower.endsWith('.pdf')) return 'application/pdf';
+  if (lower.endsWith('.docx')) return 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
   if (lower.endsWith('.md')) return 'text/markdown';
   if (lower.endsWith('.csv')) return 'text/csv';
   return 'text/plain';
@@ -50,12 +53,19 @@ export function DocumentsView({ onDocumentAnalyzed, reopenedEntry }: DocumentsVi
         }
       : null);
 
+  const remoteMode = isRemoteBackendConfigured();
+  const allowedExts = remoteMode ? REMOTE_ALLOWED_EXTS : PREVIEW_ALLOWED_EXTS;
+
   const loadFile = async (file: File) => {
     setError(null);
     setResult(null);
     const lower = file.name.toLowerCase();
-    if (!ALLOWED_EXTS.some((ext) => lower.endsWith(ext))) {
-      setError('Unsupported file format. Choose a PDF, TXT, Markdown (.md), or CSV file.');
+    if (!allowedExts.some((ext) => lower.endsWith(ext))) {
+      setError(
+        remoteMode
+          ? 'Unsupported file format. Choose a PDF, DOCX, TXT, Markdown (.md), or CSV file.'
+          : 'Unsupported file format. Choose a PDF, TXT, Markdown (.md), or CSV file.'
+      );
       return;
     }
     if (file.size === 0 || file.size > MAX_BYTES) {
@@ -73,6 +83,9 @@ export function DocumentsView({ onDocumentAnalyzed, reopenedEntry }: DocumentsVi
         setPdfBase64(base64);
       };
       reader.readAsDataURL(file);
+    } else if (lower.endsWith('.docx')) {
+      setPdfBase64(null);
+      setPreviewText(null);
     } else {
       setPdfBase64(null);
       const text = await file.text();
@@ -106,23 +119,22 @@ export function DocumentsView({ onDocumentAnalyzed, reopenedEntry }: DocumentsVi
     setError(null);
     setLoading(true);
     try {
-      const mimeType = inferMime(selectedFile);
-      const res = await apiFetch('/api/v1/documents/analyze', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+      const promptQuestion = mode === 'summarize' ? 'Summarize this document' : question.trim();
+      let data;
+      if (remoteMode) {
+        const uploaded = await nexoraApi.uploadDocument(selectedFile);
+        if (uploaded.previewText) setPreviewText(uploaded.previewText);
+        data = await nexoraApi.askDocument(uploaded.document.id, { mode, question: promptQuestion });
+      } else {
+        const mimeType = inferMime(selectedFile);
+        data = await nexoraApi.analyzeDocument({
           filename: selectedFile.name,
           mimeType,
           mode,
-          question: mode === 'summarize' ? 'Summarize this document' : question.trim(),
+          question: promptQuestion,
           textContent: previewText ?? undefined,
           pdfBase64: pdfBase64 ?? undefined,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setError(data?.error || 'Document analysis failed.');
-        return;
+        });
       }
       setResult(data);
       onDocumentAnalyzed?.({
@@ -131,8 +143,12 @@ export function DocumentsView({ onDocumentAnalyzed, reopenedEntry }: DocumentsVi
         question: mode === 'summarize' ? `Summarize ${selectedFile.name}` : question.trim(),
         answer: data.answer,
       });
-    } catch {
-      setError('Network error while calling /api/v1/documents/analyze.');
+    } catch (err) {
+      setError(
+        err instanceof ApiError
+          ? err.message
+          : 'Network error while analyzing document. Please retry.'
+      );
     } finally {
       setLoading(false);
     }
@@ -180,7 +196,7 @@ export function DocumentsView({ onDocumentAnalyzed, reopenedEntry }: DocumentsVi
             <input
               ref={inputRef}
               type="file"
-              accept=".pdf,.txt,.md,.csv"
+              accept={remoteMode ? '.pdf,.docx,.txt,.md,.csv' : '.pdf,.txt,.md,.csv'}
               onChange={handleFileChange}
               className="hidden"
             />
@@ -189,7 +205,7 @@ export function DocumentsView({ onDocumentAnalyzed, reopenedEntry }: DocumentsVi
               Drop a file here or click to browse
             </p>
             <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-              PDF, TXT, Markdown, CSV · Maximum 10 MB
+              {remoteMode ? 'PDF, DOCX, TXT, Markdown, CSV · Maximum 10 MB' : 'PDF, TXT, Markdown, CSV · Maximum 10 MB'}
             </p>
           </div>
 

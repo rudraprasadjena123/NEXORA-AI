@@ -1,0 +1,334 @@
+import { apiFetch, apiJson, isRemoteBackendConfigured } from './apiClient';
+
+export type TaskCategory =
+  | 'general'
+  | 'coding'
+  | 'education'
+  | 'writing'
+  | 'summarization'
+  | 'reasoning';
+
+export interface UserProfileDto {
+  id: string;
+  firebaseUid?: string | null;
+  fullName: string;
+  email: string;
+  photoUrl?: string | null;
+  emailVerified?: boolean;
+  authProvider?: string | null;
+  theme: 'light' | 'dark' | 'system';
+  plan?: string;
+  roles?: string[];
+  usage?: { used: number; limit: number };
+  persistenceMode?: string;
+}
+
+export interface DocumentSummaryDto {
+  id: string;
+  filename: string;
+  mimeType: string;
+  sizeBytes: number;
+  sha256Checksum: string;
+  extractionStatus: 'PENDING' | 'READY' | 'FAILED';
+  chunkCount: number;
+  summaryText?: string | null;
+  createdAt: string;
+}
+
+export interface DocumentUploadResponse {
+  document: DocumentSummaryDto;
+  truncated: boolean;
+  previewText: string;
+}
+
+export interface DocumentAnalyzeResponse {
+  filename: string;
+  answer: string;
+  retrievalMode?: string;
+  chunkCount: number;
+  latencyMs: number;
+  modelUsed: string;
+  usage?: { used: number; limit: number };
+}
+
+export interface ResearchHitDto {
+  url: string;
+  title: string;
+  snippet: string;
+  retrievedAt: string;
+}
+
+export interface ResearchSearchResponse {
+  providerUsed: string;
+  query: string;
+  blockedUnsafeUrls: number;
+  sources: ResearchHitDto[];
+  untrustedContextBlock: string;
+  dailyUsed: number;
+  dailyLimit: number;
+}
+
+export interface ConversationDto {
+  id: string;
+  title: string;
+  mode: 'ARENA' | 'COMPARISON' | 'DEBATE' | 'DOCUMENT_QA';
+  folderLabel?: string | null;
+  pinned: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PagedResponseDto<T> {
+  content: T[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+}
+
+export interface ProviderSettingDto {
+  providerKey: string;
+  displayName: string;
+  hasApiKey: boolean;
+  apiKeyLast4?: string | null;
+  keyVersion: number;
+  customBaseUrl?: string | null;
+  dailyReqLimit: number;
+  enabled: boolean;
+}
+
+export interface UsageSummaryDto {
+  dailyUsed: number;
+  dailyLimit: number;
+  totalCalls: number;
+  totalSuccess: number;
+  totalFailed: number;
+  totalInputTokens?: number;
+  totalOutputTokens: number;
+  byProvider: {
+    provider: string;
+    total: number;
+    succeeded: number;
+    failed: number;
+    avgLatencyMs: number;
+  }[];
+  recentLogs: {
+    id: number;
+    timestamp: string;
+    provider: string;
+    modelId: string;
+    requestType: string;
+    outcome: string;
+    latencyMs: number;
+    inputTokens: number;
+    outputTokens: number;
+    errorCode?: string;
+  }[];
+}
+
+export const nexoraApi = {
+  isRemoteBackendConfigured,
+
+  // Auth & Profile
+  syncAuth: () =>
+    apiJson<UserProfileDto>('/api/v1/auth/sync', { method: 'POST' }, { fallbackError: 'Unable to sync account.' }),
+
+  getMe: () =>
+    apiJson<UserProfileDto>('/api/v1/auth/me', {}, { fallbackError: 'Unable to load current account.' }),
+
+  getProfile: () =>
+    apiJson<UserProfileDto>('/api/v1/profile', {}, { fallbackError: 'Unable to load profile.' }),
+
+  updateProfile: (payload: { fullName?: string; theme?: 'light' | 'dark' | 'system' }) =>
+    apiJson<UserProfileDto>('/api/v1/profile', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+
+  deleteProfile: (confirmed: boolean) =>
+    apiJson<{ deleted: boolean; deletionStatus?: string; remoteDeleteStatus?: string; message: string }>(
+      '/api/v1/profile',
+      {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ confirmed }),
+      }
+    ),
+
+  // Providers & Settings
+  getProviders: (forceRefresh = false) =>
+    apiJson<{ providers: unknown[]; maxAgents?: number; usage?: { used: number; limit: number } }>(
+      forceRefresh ? '/api/v1/providers?refresh=true' : '/api/v1/providers'
+    ),
+
+  listProviderSettings: () =>
+    apiJson<{ settings: ProviderSettingDto[]; encryptionConfigured: boolean }>('/api/v1/settings/providers'),
+
+  upsertProviderSetting: (
+    providerKey: string,
+    payload: { apiKey?: string; customBaseUrl?: string; dailyReqLimit?: number; enabled?: boolean }
+  ) =>
+    apiJson<ProviderSettingDto>(`/api/v1/settings/providers/${encodeURIComponent(providerKey)}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+
+  deleteProviderSetting: (providerKey: string) =>
+    apiJson<{ deleted: boolean; providerKey: string }>(
+      `/api/v1/settings/providers/${encodeURIComponent(providerKey)}`,
+      { method: 'DELETE' }
+    ),
+
+  // Arena
+  askArena: <T = unknown>(payload: {
+    prompt: string;
+    taskCategory: TaskCategory;
+    modelIds?: string[];
+    autoRoute?: boolean;
+    idempotencyKey?: string;
+    maxAgents?: number;
+    requireVision?: boolean;
+    fallbackEnabled?: boolean;
+  }) =>
+    apiJson<T>('/api/v1/arena/ask', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+
+  streamArena: (
+    payload: {
+      prompt: string;
+      taskCategory: TaskCategory;
+      modelIds?: string[];
+      autoRoute?: boolean;
+      idempotencyKey?: string;
+      maxAgents?: number;
+      requireVision?: boolean;
+      fallbackEnabled?: boolean;
+    },
+    signal?: AbortSignal
+  ) =>
+    apiFetch('/api/v1/arena/stream', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      signal,
+      body: JSON.stringify(payload),
+    }),
+
+  // Judge & Debate
+  evaluateJudge: <T = unknown>(payload: {
+    question: string;
+    responses: unknown[];
+    judgeModelId: string;
+  }) =>
+    apiJson<T>('/api/v1/evaluations/judge', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+
+  runDebate: <T = unknown>(payload: {
+    question: string;
+    initialResponses: unknown[];
+    judgeModelId: string;
+  }) =>
+    apiJson<T>('/api/v1/debate/run', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+
+  // Research
+  searchResearch: (payload: { query: string; conversationId?: string; maxResults?: number }) =>
+    apiJson<ResearchSearchResponse>('/api/v1/research/search', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+
+  listResearchSources: (limit = 20) =>
+    apiJson<unknown[]>(`/api/v1/research/sources?limit=${encodeURIComponent(String(limit))}`),
+
+  // Documents
+  uploadDocument: (file: File) => {
+    const formData = new FormData();
+    formData.append('file', file);
+    return apiJson<DocumentUploadResponse>(
+      '/api/v1/documents/upload',
+      { method: 'POST', body: formData },
+      { fallbackError: 'Document upload failed.' }
+    );
+  },
+
+  listDocuments: (page = 0, size = 20) =>
+    apiJson<PagedResponseDto<DocumentSummaryDto>>(
+      `/api/v1/documents?page=${encodeURIComponent(String(page))}&size=${encodeURIComponent(String(size))}`
+    ),
+
+  getDocument: (id: string) =>
+    apiJson<DocumentSummaryDto>(`/api/v1/documents/${encodeURIComponent(id)}`),
+
+  askDocument: (id: string, payload: { mode: 'summarize' | 'qa'; question: string }) =>
+    apiJson<DocumentAnalyzeResponse>(`/api/v1/documents/${encodeURIComponent(id)}/ask`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+
+  analyzeDocument: (payload: {
+    filename: string;
+    mimeType: string;
+    mode: 'summarize' | 'qa';
+    question: string;
+    textContent?: string;
+    pdfBase64?: string;
+    documentId?: string;
+  }) =>
+    apiJson<DocumentAnalyzeResponse>('/api/v1/documents/analyze', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+
+  deleteDocument: (id: string) =>
+    apiJson<{ deleted: boolean }>(`/api/v1/documents/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+
+  // Conversations
+  listConversations: (page = 0, size = 20, q?: string) => {
+    const params = new URLSearchParams({ page: String(page), size: String(size) });
+    if (q?.trim()) params.set('q', q.trim());
+    return apiJson<PagedResponseDto<ConversationDto>>(`/api/v1/conversations?${params.toString()}`);
+  },
+
+  createConversation: (payload: {
+    title: string;
+    mode?: ConversationDto['mode'];
+    folderLabel?: string;
+    pinned?: boolean;
+  }) =>
+    apiJson<ConversationDto>('/api/v1/conversations', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+
+  updateConversation: (
+    id: string,
+    payload: { title?: string; folderLabel?: string; pinned?: boolean }
+  ) =>
+    apiJson<ConversationDto>(`/api/v1/conversations/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+
+  deleteConversation: (id: string) =>
+    apiJson<{ deleted: boolean }>(`/api/v1/conversations/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+
+  // Usage
+  getUsageSummary: () =>
+    apiJson<UsageSummaryDto>('/api/v1/usage/summary', {}, { fallbackError: 'Unable to load usage analytics right now.' }),
+};

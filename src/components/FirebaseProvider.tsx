@@ -9,7 +9,7 @@ import {
 } from 'react';
 import {
   createUserWithEmailAndPassword,
-  onAuthStateChanged,
+  onIdTokenChanged,
   sendEmailVerification,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
@@ -25,6 +25,8 @@ import {
   googleProvider,
   testConnection,
 } from '../lib/firebase';
+import { isRemoteBackendConfigured, setAccessToken, setTokenProvider } from '../lib/apiClient';
+import { nexoraApi } from '../lib/nexoraApi';
 
 export type SocialProviderKey = 'google' | 'github';
 
@@ -126,18 +128,39 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     void testConnection();
-    const unsubscribe = onAuthStateChanged(
+    setTokenProvider(async () => (auth.currentUser ? auth.currentUser.getIdToken() : null));
+    const unsubscribe = onIdTokenChanged(
       auth,
-      (nextUser) => {
+      async (nextUser) => {
         setUser(nextUser);
+        if (nextUser) {
+          try {
+            const token = await nextUser.getIdToken();
+            setAccessToken(token);
+            if (isRemoteBackendConfigured()) {
+              void nexoraApi.syncAuth().catch(() => {
+                // Non-blocking sync; protected API calls surface auth errors directly
+              });
+            }
+          } catch {
+            setAccessToken(null);
+          }
+        } else {
+          setAccessToken(null);
+        }
         setAuthReady(true);
       },
       (err) => {
+        setAccessToken(null);
         setAuthError(err instanceof Error ? err.message : 'Unable to initialize authentication.');
         setAuthReady(true);
       }
     );
-    return unsubscribe;
+    return () => {
+      setTokenProvider(null);
+      setAccessToken(null);
+      unsubscribe();
+    };
   }, []);
 
   const signInWithSocial = useCallback(async (providerKey: SocialProviderKey): Promise<User | null> => {

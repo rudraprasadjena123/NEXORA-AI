@@ -47,7 +47,7 @@ export interface ProviderResponse {
   modelId: string;
   provider: string;
   modelDisplayName: string;
-  status: 'SUCCESS' | 'TIMEOUT' | 'RATE_LIMITED' | 'UNCONFIGURED' | 'ERROR';
+  status: 'SUCCESS' | 'PARTIAL' | 'CANCELLED' | 'TIMEOUT' | 'RATE_LIMITED' | 'UNCONFIGURED' | 'ERROR';
   text?: string;
   errorCode?: string;
   errorMessage?: string;

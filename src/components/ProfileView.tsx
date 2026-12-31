@@ -10,7 +10,8 @@ import {
   Trash2,
   UserRound,
 } from 'lucide-react';
-import { apiFetch } from '../lib/apiClient';
+import { isRemoteBackendConfigured } from '../lib/apiClient';
+import { nexoraApi } from '../lib/nexoraApi';
 import { deleteAllUserCloudData, updateUserProfilePrefs } from '../lib/firestoreStore';
 
 export type ProfileThemePreference = 'light' | 'dark' | 'system';
@@ -95,8 +96,8 @@ export function ProfileView({
       return;
     }
     let active = true;
-    apiFetch('/api/v1/usage/summary')
-      .then((r) => (r.ok ? r.json() : null))
+    nexoraApi
+      .getUsageSummary()
       .then((data) => {
         if (active && data && typeof data.dailyUsed === 'number' && typeof data.dailyLimit === 'number') {
           setQuota({ used: data.dailyUsed, limit: data.dailyLimit });
@@ -121,6 +122,9 @@ export function ProfileView({
     setSavingProfile(true);
     setProfileNotice(null);
     try {
+      if (isRemoteBackendConfigured() && userId) {
+        await nexoraApi.updateProfile({ fullName: trimmed, theme });
+      }
       if (userId) {
         await updateUserProfilePrefs(userId, {
           displayName: trimmed,
@@ -154,6 +158,9 @@ export function ProfileView({
     setDeleting(true);
     setDeleteError(null);
     try {
+      if (isRemoteBackendConfigured() && userId) {
+        await nexoraApi.deleteProfile(true);
+      }
       if (userId) {
         await deleteAllUserCloudData(userId);
       }

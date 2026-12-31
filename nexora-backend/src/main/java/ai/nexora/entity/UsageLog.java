@@ -8,8 +8,8 @@ import java.time.Instant;
 @Table(name = "usage_logs")
 public class UsageLog {
 
-    public enum RequestType { ARENA, JUDGE, DEBATE, DOC_QA, HEALTH }
-    public enum Outcome { SUCCESS, RATE_LIMITED, TIMEOUT, ERROR, QUOTA_BLOCKED }
+    public enum RequestType { ARENA, JUDGE, DEBATE, DOC_QA, RESEARCH, HEALTH }
+    public enum Outcome { SUCCESS, PARTIAL, CANCELLED, RATE_LIMITED, TIMEOUT, ERROR, QUOTA_BLOCKED }
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

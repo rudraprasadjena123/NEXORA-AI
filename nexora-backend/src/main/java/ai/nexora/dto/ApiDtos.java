@@ -103,8 +103,14 @@ public final class ApiDtos {
             @Size(max = 255) String filename,
             @Size(max = 120) String mimeType,
             String mode,
-            @Size(max = 2000) String question,
+            @Size(max = 4000) String question,
             @Size(max = 150_000) String textContent,
-            String documentId
-    ) {}
+            String documentId,
+            @Size(max = 14_000_000) String pdfBase64
+    ) {
+        public AnalyzeDocumentRequest(String filename, String mimeType, String mode,
+                                      String question, String textContent, String documentId) {
+            this(filename, mimeType, mode, question, textContent, documentId, null);
+        }
+    }
 }

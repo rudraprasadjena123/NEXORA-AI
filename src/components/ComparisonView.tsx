@@ -9,7 +9,8 @@ import {
   ShieldAlert,
 } from 'lucide-react';
 import type { ProviderResponse } from './ArenaView';
-import { apiFetch } from '../lib/apiClient';
+import { ApiError } from '../lib/apiClient';
+import { nexoraApi } from '../lib/nexoraApi';
 import { FormattedResponse } from './FormattedResponse';
 
 export interface DisagreementItem {
@@ -85,29 +86,24 @@ export function ComparisonView({
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    apiFetch('/api/v1/providers')
-      .then((r) => (r.ok ? r.json() : null))
-      .then(
-        (
-          data: {
-            providers?: {
-              models: { id: string; displayName: string; configured: boolean; tier?: string }[];
-            }[];
-          } | null
-        ) => {
-          if (!data?.providers) return;
-          const allConfigured = data.providers
-            .flatMap((p) => p.models)
-            .filter((m) => m.configured);
-          const freeConfigured = allConfigured.filter((m) => m.tier !== 'api-key');
-          const pool = freeConfigured.length > 0 ? freeConfigured : allConfigured;
-          const active = pool.map((m) => ({
-            id: m.id,
-            label: `${m.displayName}${m.id === 'gemini-3.5-flash-lite' ? ' (Fastest Judge)' : ''}`,
-          }));
-          if (active.length > 0) setJudgeModels(active);
-        }
-      )
+    nexoraApi
+      .getProviders()
+      .then((data) => {
+        const providers = data?.providers as
+          | { models: { id: string; displayName: string; configured: boolean; tier?: string }[] }[]
+          | undefined;
+        if (!providers) return;
+        const allConfigured = providers
+          .flatMap((p) => p.models)
+          .filter((m) => m.configured);
+        const freeConfigured = allConfigured.filter((m) => m.tier !== 'api-key');
+        const pool = freeConfigured.length > 0 ? freeConfigured : allConfigured;
+        const active = pool.map((m) => ({
+          id: m.id,
+          label: `${m.displayName}${m.id === 'gemini-3.5-flash-lite' ? ' (Fastest Judge)' : ''}`,
+        }));
+        if (active.length > 0) setJudgeModels(active);
+      })
       .catch(() => {
         // Keep default list on offline/network error
       });
@@ -120,23 +116,16 @@ export function ComparisonView({
     setError(null);
     setRunningJudge(true);
     try {
-      const res = await apiFetch('/api/v1/evaluations/judge', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          question,
-          responses: successfulResponses,
-          judgeModelId,
-        }),
+      const data = await nexoraApi.evaluateJudge<{ evaluation: JudgeEvaluationResult }>({
+        question,
+        responses: successfulResponses,
+        judgeModelId,
       });
-      const data = await res.json();
-      if (!res.ok) {
-        setError(data?.error || 'Unable to run AI Judge evaluation.');
-        return;
-      }
-      onSetEvaluation(data.evaluation as JudgeEvaluationResult);
-    } catch {
-      setError('Network error while calling /api/v1/evaluations/judge.');
+      onSetEvaluation(data.evaluation);
+    } catch (err) {
+      setError(
+        err instanceof ApiError ? err.message : 'Network error while calling /api/v1/evaluations/judge.'
+      );
     } finally {
       setRunningJudge(false);
     }
@@ -146,23 +135,16 @@ export function ComparisonView({
     setError(null);
     setRunningDebate(true);
     try {
-      const res = await apiFetch('/api/v1/debate/run', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          question,
-          initialResponses: successfulResponses.slice(0, 2),
-          judgeModelId,
-        }),
+      const data = await nexoraApi.runDebate<DebateRunResult>({
+        question,
+        initialResponses: successfulResponses.slice(0, 2),
+        judgeModelId,
       });
-      const data = await res.json();
-      if (!res.ok) {
-        setError(data?.error || 'Unable to run Debate Mode.');
-        return;
-      }
-      onSetDebate(data as DebateRunResult);
-    } catch {
-      setError('Network error while calling /api/v1/debate/run.');
+      onSetDebate(data);
+    } catch (err) {
+      setError(
+        err instanceof ApiError ? err.message : 'Network error while calling /api/v1/debate/run.'
+      );
     } finally {
       setRunningDebate(false);
     }

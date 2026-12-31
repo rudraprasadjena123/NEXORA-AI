@@ -6,4 +6,6 @@ import java.util.List;
 
 public interface DocumentChunkRepository extends JpaRepository<DocumentChunk, String> {
     List<DocumentChunk> findByDocumentIdOrderByChunkIndexAsc(String documentId);
+    long countByDocumentId(String documentId);
+    void deleteByDocumentId(String documentId);
 }
