@@ -17,6 +17,8 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 
@@ -28,12 +30,15 @@ import static org.junit.jupiter.api.Assertions.*;
 class ProviderAdaptersMockHttpTest {
 
     private HttpServer server;
+    private ExecutorService serverExecutor;
     private String baseUrl;
     private ProviderReliabilityConfig fastConfig;
 
     @BeforeEach
     void setUp() throws IOException {
+        serverExecutor = Executors.newFixedThreadPool(8);
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.setExecutor(serverExecutor);
         server.start();
         baseUrl = "http://127.0.0.1:" + server.getAddress().getPort();
 
@@ -51,6 +56,7 @@ class ProviderAdaptersMockHttpTest {
     @AfterEach
     void tearDown() {
         server.stop(0);
+        serverExecutor.shutdownNow();
     }
 
     @Test
@@ -286,6 +292,96 @@ class ProviderAdaptersMockHttpTest {
                 new ProviderRequest("gpt-6.2-sol", "hi", null, 3, null, null, false, preCancelled),
                 e -> {}).join();
         assertEquals("CANCELLED", cancelled.status());
+    }
+
+    @Test
+    void streamTimeoutReportsTimeoutAndPartialAndTripsCircuitBreaker() {
+        server.createContext("/chat/completions", ex -> {
+            String reqBody = new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+            if (reqBody.contains("slow-no-text")) {
+                try { Thread.sleep(2500); } catch (InterruptedException ignored) {}
+                sendJson(ex, 200, "{\"choices\":[{\"message\":{\"content\":\"too late\"}}]}");
+            } else if (reqBody.contains("slow-partial")) {
+                ex.getResponseHeaders().set("Content-Type", "text/event-stream");
+                ex.sendResponseHeaders(200, 0);
+                try (OutputStream os = ex.getResponseBody()) {
+                    os.write("data: {\"choices\":[{\"delta\":{\"content\":\"Partial \"}}]}\n\n".getBytes(StandardCharsets.UTF_8));
+                    os.flush();
+                    Thread.sleep(2500);
+                } catch (InterruptedException | IOException ignored) {
+                    // Expected when client closes stream on timeout
+                }
+            }
+        });
+
+        ProviderReliabilityConfig oneStrike = new ProviderReliabilityConfig();
+        oneStrike.setMaxRetries(0);
+        oneStrike.setOverallTimeoutSeconds(1);
+        oneStrike.setCircuitFailureThreshold(1);
+        oneStrike.setCircuitOpenDurationSeconds(30);
+
+        OpenAiProvider noTextProvider = new OpenAiProvider("sk-key", baseUrl, oneStrike);
+        CancellationToken callerToken1 = new CancellationToken();
+        ProviderResponse timedOutNoText = noTextProvider.stream(
+                new ProviderRequest("gpt-6.2-sol", "slow-no-text", null, 1, null, null, false, callerToken1),
+                e -> {}).join();
+        assertEquals("TIMEOUT", timedOutNoText.status());
+        assertEquals("TIMEOUT", timedOutNoText.errorCode());
+        assertFalse(callerToken1.isCancelled(), "Provider timeout must not cancel caller token.");
+        assertEquals(AIProvider.CircuitState.OPEN, noTextProvider.getCircuitBreaker().getState());
+
+        OpenAiProvider partialProvider = new OpenAiProvider("sk-key", baseUrl, oneStrike);
+        CancellationToken callerToken2 = new CancellationToken();
+        List<String> deltas = Collections.synchronizedList(new ArrayList<>());
+        ProviderResponse timedOutPartial = partialProvider.stream(
+                new ProviderRequest("gpt-6.2-sol", "slow-partial", null, 1, null, null, false, callerToken2),
+                collectDeltas(deltas)).join();
+        assertEquals("PARTIAL", timedOutPartial.status());
+        assertEquals("TIMEOUT", timedOutPartial.errorCode());
+        assertTrue(timedOutPartial.partialResponse());
+        assertEquals("Partial ", timedOutPartial.text());
+        assertFalse(callerToken2.isCancelled(), "Provider timeout must not cancel caller token.");
+        assertEquals(AIProvider.CircuitState.OPEN, partialProvider.getCircuitBreaker().getState());
+    }
+
+    @Test
+    void midStreamUserCancellationReportsCancelledWithoutTrippingCircuitBreaker() {
+        server.createContext("/chat/completions", ex -> {
+            ex.getResponseHeaders().set("Content-Type", "text/event-stream");
+            ex.sendResponseHeaders(200, 0);
+            try (OutputStream os = ex.getResponseBody()) {
+                os.write("data: {\"choices\":[{\"delta\":{\"content\":\"First \"}}]}\n\n".getBytes(StandardCharsets.UTF_8));
+                os.flush();
+                Thread.sleep(2000);
+                os.write("data: {\"choices\":[{\"delta\":{\"content\":\"Second\"}}]}\n\n".getBytes(StandardCharsets.UTF_8));
+                os.flush();
+            } catch (InterruptedException | IOException ignored) {
+                // Expected when client aborts stream
+            }
+        });
+
+        ProviderReliabilityConfig oneStrike = new ProviderReliabilityConfig();
+        oneStrike.setMaxRetries(0);
+        oneStrike.setOverallTimeoutSeconds(5);
+        oneStrike.setCircuitFailureThreshold(1);
+        oneStrike.setCircuitOpenDurationSeconds(30);
+
+        OpenAiProvider provider = new OpenAiProvider("sk-key", baseUrl, oneStrike);
+        CancellationToken userToken = new CancellationToken();
+        List<String> deltas = Collections.synchronizedList(new ArrayList<>());
+        ProviderResponse cancelled = provider.stream(
+                new ProviderRequest("gpt-6.2-sol", "cancel-me", null, 5, null, null, false, userToken),
+                event -> {
+                    if (event instanceof StreamEvent.Delta d) {
+                        deltas.add(d.chunk());
+                        userToken.cancel();
+                    }
+                }).join();
+
+        assertEquals("CANCELLED", cancelled.status());
+        assertEquals("CANCELLED", cancelled.errorCode());
+        assertEquals(List.of("First "), deltas);
+        assertEquals(AIProvider.CircuitState.CLOSED, provider.getCircuitBreaker().getState());
     }
 
     private Consumer<StreamEvent> collectDeltas(List<String> deltas) {

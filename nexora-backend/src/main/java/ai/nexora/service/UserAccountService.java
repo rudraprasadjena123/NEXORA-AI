@@ -21,7 +21,10 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -48,12 +51,16 @@ public class UserAccountService {
             String message
     ) {}
 
+    private record PendingDeletion(String userId, String firebaseUid) {}
+    private record RemoteDeleteOutcome(BlockedIdentity.RemoteDeleteStatus status, String error) {}
+
     private final UserRepository userRepository;
     private final RoleRepository roleRepository;
     private final SubscriptionRepository subscriptionRepository;
     private final BlockedIdentityRepository blockedIdentityRepository;
     private final AuditLogService auditLogService;
     private final ObjectProvider<FirebaseApp> firebaseAppProvider;
+    private final TransactionTemplate requiresNewTx;
     private final int defaultDailyLimit;
     private final boolean deleteRemoteUserEnabled;
 
@@ -64,6 +71,7 @@ public class UserAccountService {
             BlockedIdentityRepository blockedIdentityRepository,
             AuditLogService auditLogService,
             ObjectProvider<FirebaseApp> firebaseAppProvider,
+            PlatformTransactionManager transactionManager,
             @Value("${nexora.quota.default-daily-limit:100}") int defaultDailyLimit,
             @Value("${nexora.firebase.delete-remote-user:false}") boolean deleteRemoteUserEnabled) {
         this.userRepository = userRepository;
@@ -72,6 +80,9 @@ public class UserAccountService {
         this.blockedIdentityRepository = blockedIdentityRepository;
         this.auditLogService = auditLogService;
         this.firebaseAppProvider = firebaseAppProvider;
+        TransactionTemplate template = new TransactionTemplate(transactionManager);
+        template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        this.requiresNewTx = template;
         this.defaultDailyLimit = Math.max(1, defaultDailyLimit);
         this.deleteRemoteUserEnabled = deleteRemoteUserEnabled;
     }
@@ -201,74 +212,87 @@ public class UserAccountService {
 
     /**
      * Explicit account-deletion lifecycle:
-     * 1. Records `PENDING` in both `users` and `blocked_identities` BEFORE remote call, so concurrent logins are blocked.
-     * 2. Anonymizes PII and sets `account_status = DELETED`.
-     * 3. Attempts Firebase refresh-token revocation + remote user deletion when enabled and IAM-capable.
-     * 4. Marks `COMPLETED` on remote success, or `FAILED` while keeping the Firebase UID permanently blocked
-     *    in `blocked_identities` so it can never silently recreate an account.
+     * 1. Commits `PENDING` in both `users` and `blocked_identities` in its own transaction BEFORE the remote call,
+     *    so concurrent logins are blocked immediately even while Firebase Auth deletion is in flight or crashes.
+     * 2. Outside any DB transaction, attempts Firebase refresh-token revocation + remote user deletion when enabled.
+     * 3. In a separate transaction, marks `COMPLETED` on remote success, or `FAILED` while keeping the Firebase UID
+     *    permanently blocked in `blocked_identities` so it can never silently recreate an account.
      */
-    @Transactional
     public DeletionResult deleteAccount(String userId, String remoteAddr) {
-        User user = getActiveUserOrThrow(userId);
-        String firebaseUid = user.getFirebaseUid();
-        Instant now = Instant.now();
+        // Phase 1: commit PENDING state & permanent UID block in its own transaction
+        PendingDeletion pending = requiresNewTx.execute(status -> {
+            User user = getActiveUserOrThrow(userId);
+            String firebaseUid = user.getFirebaseUid();
+            Instant now = Instant.now();
 
-        // Phase 1: PENDING state & permanent UID block
-        user.setAccountStatus(User.AccountStatus.DELETED);
-        user.setDeletionStatus(User.DeletionStatus.PENDING);
-        user.setDeletionRequestedAt(now);
-        user.setDeletedAt(now);
-        user.setDeletionAttempts(user.getDeletionAttempts() + 1);
-        user.setEmail("deleted-" + user.getId() + "@deleted.nexora.invalid");
-        user.setFullName("Deleted User");
-        user.setPhotoUrl(null);
-        user.setPasswordHash(null);
-        user.setFirebaseUid(null);
-        user.setResetTokenHash(null);
-        user.setResetExpiresAt(null);
+            user.setAccountStatus(User.AccountStatus.DELETED);
+            user.setDeletionStatus(User.DeletionStatus.PENDING);
+            user.setDeletionRequestedAt(now);
+            user.setDeletedAt(now);
+            user.setDeletionAttempts(user.getDeletionAttempts() + 1);
+            user.setEmail("deleted-" + user.getId() + "@deleted.nexora.invalid");
+            user.setFullName("Deleted User");
+            user.setPhotoUrl(null);
+            user.setPasswordHash(null);
+            user.setFirebaseUid(null);
+            user.setResetTokenHash(null);
+            user.setResetExpiresAt(null);
+            userRepository.saveAndFlush(user);
 
-        BlockedIdentity block = null;
-        if (firebaseUid != null && !firebaseUid.isBlank()) {
-            block = blockedIdentityRepository.findById(firebaseUid).orElseGet(BlockedIdentity::new);
-            block.setFirebaseUid(firebaseUid);
-            block.setUserId(user.getId());
-            block.setReason(BlockedIdentity.Reason.PENDING_DELETION);
-            block.setRemoteDeleteStatus(BlockedIdentity.RemoteDeleteStatus.PENDING);
-            block.setAttempts(block.getAttempts() + 1);
-            block = blockedIdentityRepository.saveAndFlush(block);
-        }
+            if (firebaseUid != null && !firebaseUid.isBlank()) {
+                BlockedIdentity block = blockedIdentityRepository.findById(firebaseUid).orElseGet(BlockedIdentity::new);
+                block.setFirebaseUid(firebaseUid);
+                block.setUserId(user.getId());
+                block.setReason(BlockedIdentity.Reason.PENDING_DELETION);
+                block.setRemoteDeleteStatus(BlockedIdentity.RemoteDeleteStatus.PENDING);
+                block.setAttempts(block.getAttempts() + 1);
+                blockedIdentityRepository.saveAndFlush(block);
+            }
+            return new PendingDeletion(user.getId(), firebaseUid);
+        });
 
-        // Phase 2: Remote Firebase deletion (only when explicitly enabled & IAM-capable FirebaseApp is present)
-        BlockedIdentity.RemoteDeleteStatus remoteStatus = attemptRemoteFirebaseDelete(firebaseUid, block, user);
+        // Phase 2: Remote Firebase deletion OUTSIDE the DB transaction
+        RemoteDeleteOutcome remote = attemptRemoteFirebaseDelete(pending.firebaseUid(), pending.userId());
 
-        if (remoteStatus == BlockedIdentity.RemoteDeleteStatus.COMPLETED
-                || remoteStatus == BlockedIdentity.RemoteDeleteStatus.NOT_REQUIRED) {
-            user.setDeletionStatus(User.DeletionStatus.COMPLETED);
-            user.setDeletionError(null);
+        // Phase 3: Finalize status in a separate committed transaction
+        return requiresNewTx.execute(status -> {
+            User user = userRepository.findById(pending.userId())
+                    .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Account not found."));
+            BlockedIdentity block = (pending.firebaseUid() == null || pending.firebaseUid().isBlank())
+                    ? null
+                    : blockedIdentityRepository.findById(pending.firebaseUid()).orElse(null);
+
+            if (remote.status() == BlockedIdentity.RemoteDeleteStatus.COMPLETED
+                    || remote.status() == BlockedIdentity.RemoteDeleteStatus.NOT_REQUIRED) {
+                user.setDeletionStatus(User.DeletionStatus.COMPLETED);
+                user.setDeletionError(null);
+                if (block != null) {
+                    block.setReason(BlockedIdentity.Reason.DELETED);
+                    block.setRemoteDeleteStatus(remote.status());
+                    block.setRemoteDeleteError(null);
+                    blockedIdentityRepository.save(block);
+                }
+                userRepository.save(user);
+                auditLogService.record(user.getId(), "ACCOUNT_DELETED", "SUCCESS", remoteAddr,
+                        "deletion_completed:" + remote.status().name());
+                return new DeletionResult(User.DeletionStatus.COMPLETED, remote.status(),
+                        "Account deleted and identity permanently blocked from re-provisioning.");
+            }
+
+            user.setDeletionStatus(User.DeletionStatus.FAILED);
+            user.setDeletionError(remote.error());
             if (block != null) {
                 block.setReason(BlockedIdentity.Reason.DELETED);
-                block.setRemoteDeleteStatus(remoteStatus);
-                block.setRemoteDeleteError(null);
+                block.setRemoteDeleteStatus(BlockedIdentity.RemoteDeleteStatus.FAILED);
+                block.setRemoteDeleteError(remote.error());
                 blockedIdentityRepository.save(block);
             }
             userRepository.save(user);
-            auditLogService.record(user.getId(), "ACCOUNT_DELETED", "SUCCESS", remoteAddr,
-                    "deletion_completed:" + remoteStatus.name());
-            return new DeletionResult(User.DeletionStatus.COMPLETED, remoteStatus,
-                    "Account deleted and identity permanently blocked from re-provisioning.");
-        }
-
-        user.setDeletionStatus(User.DeletionStatus.FAILED);
-        if (block != null) {
-            block.setReason(BlockedIdentity.Reason.DELETED);
-            block.setRemoteDeleteStatus(BlockedIdentity.RemoteDeleteStatus.FAILED);
-            blockedIdentityRepository.save(block);
-        }
-        userRepository.save(user);
-        auditLogService.record(user.getId(), "ACCOUNT_DELETE_REMOTE_FAILED", "FAILURE", remoteAddr,
-                "uid_remains_blocked");
-        return new DeletionResult(User.DeletionStatus.FAILED, BlockedIdentity.RemoteDeleteStatus.FAILED,
-                "Local account deleted and UID permanently blocked, but remote Firebase Auth deletion failed and awaits retry.");
+            auditLogService.record(user.getId(), "ACCOUNT_DELETE_REMOTE_FAILED", "FAILURE", remoteAddr,
+                    "uid_remains_blocked");
+            return new DeletionResult(User.DeletionStatus.FAILED, BlockedIdentity.RemoteDeleteStatus.FAILED,
+                    "Local account deleted and UID permanently blocked, but remote Firebase Auth deletion failed and awaits retry.");
+        });
     }
 
     /**
@@ -284,8 +308,8 @@ public class UserAccountService {
             user.setDeletionAttempts(user.getDeletionAttempts() + 1);
         }
 
-        BlockedIdentity.RemoteDeleteStatus status = attemptRemoteFirebaseDelete(firebaseUid, block, user);
-        if (status == BlockedIdentity.RemoteDeleteStatus.COMPLETED) {
+        RemoteDeleteOutcome remote = attemptRemoteFirebaseDelete(firebaseUid, user == null ? null : user.getId());
+        if (remote.status() == BlockedIdentity.RemoteDeleteStatus.COMPLETED) {
             block.setReason(BlockedIdentity.Reason.DELETED);
             block.setRemoteDeleteStatus(BlockedIdentity.RemoteDeleteStatus.COMPLETED);
             block.setRemoteDeleteError(null);
@@ -295,51 +319,44 @@ public class UserAccountService {
                 user.setDeletionError(null);
                 userRepository.save(user);
             }
-            return new DeletionResult(User.DeletionStatus.COMPLETED, status, "Remote Firebase deletion completed.");
+            return new DeletionResult(User.DeletionStatus.COMPLETED, remote.status(), "Remote Firebase deletion completed.");
         }
         block.setRemoteDeleteStatus(BlockedIdentity.RemoteDeleteStatus.FAILED);
+        block.setRemoteDeleteError(remote.error());
         blockedIdentityRepository.save(block);
         if (user != null) {
             user.setDeletionStatus(User.DeletionStatus.FAILED);
+            user.setDeletionError(remote.error());
             userRepository.save(user);
         }
         return new DeletionResult(User.DeletionStatus.FAILED, BlockedIdentity.RemoteDeleteStatus.FAILED,
                 "Remote Firebase deletion retry failed; identity remains blocked.");
     }
 
-    private BlockedIdentity.RemoteDeleteStatus attemptRemoteFirebaseDelete(
-            String firebaseUid, BlockedIdentity block, User user) {
+    private RemoteDeleteOutcome attemptRemoteFirebaseDelete(String firebaseUid, String userId) {
         if (firebaseUid == null || firebaseUid.isBlank()) {
-            return BlockedIdentity.RemoteDeleteStatus.NOT_REQUIRED;
+            return new RemoteDeleteOutcome(BlockedIdentity.RemoteDeleteStatus.NOT_REQUIRED, null);
         }
         if (!deleteRemoteUserEnabled) {
-            String msg = "Remote Firebase deletion disabled (FIREBASE_DELETE_REMOTE_USER=false); UID blocked locally.";
-            recordRemoteError(block, user, msg);
-            return BlockedIdentity.RemoteDeleteStatus.FAILED;
+            String msg = truncate("Remote Firebase deletion disabled (FIREBASE_DELETE_REMOTE_USER=false); UID blocked locally.", 255);
+            return new RemoteDeleteOutcome(BlockedIdentity.RemoteDeleteStatus.FAILED, msg);
         }
         FirebaseApp app = firebaseAppProvider.getIfAvailable();
         if (app == null) {
-            String msg = "Firebase Admin SDK app with IAM credentials is not initialized.";
-            recordRemoteError(block, user, msg);
-            return BlockedIdentity.RemoteDeleteStatus.FAILED;
+            String msg = truncate("Firebase Admin SDK app with IAM credentials is not initialized.", 255);
+            return new RemoteDeleteOutcome(BlockedIdentity.RemoteDeleteStatus.FAILED, msg);
         }
         try {
             FirebaseAuth auth = FirebaseAuth.getInstance(app);
             auth.revokeRefreshTokens(firebaseUid);
             auth.deleteUser(firebaseUid);
-            return BlockedIdentity.RemoteDeleteStatus.COMPLETED;
+            return new RemoteDeleteOutcome(BlockedIdentity.RemoteDeleteStatus.COMPLETED, null);
         } catch (Exception ex) {
             log.warn("Remote Firebase Auth deletion failed for userId={}; UID remains blocked.",
-                    user == null ? "unknown" : user.getId());
-            recordRemoteError(block, user, "Remote Firebase deletion failed: " + ex.getClass().getSimpleName());
-            return BlockedIdentity.RemoteDeleteStatus.FAILED;
+                    userId == null ? "unknown" : userId);
+            String msg = truncate("Remote Firebase deletion failed: " + ex.getClass().getSimpleName(), 255);
+            return new RemoteDeleteOutcome(BlockedIdentity.RemoteDeleteStatus.FAILED, msg);
         }
-    }
-
-    private void recordRemoteError(BlockedIdentity block, User user, String msg) {
-        String truncated = truncate(msg, 255);
-        if (block != null) block.setRemoteDeleteError(truncated);
-        if (user != null) user.setDeletionError(truncated);
     }
 
     private void assertActive(User user) {

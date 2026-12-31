@@ -2,6 +2,10 @@ package ai.nexora.migration;
 
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
+import org.testcontainers.containers.MySQLContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.utility.DockerImageName;
 
 import java.sql.Connection;
 import java.sql.DriverManager;
@@ -11,24 +15,33 @@ import java.sql.Statement;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * Verifies Flyway migrations V1–V5 apply cleanly on an H2 MySQL-mode database.
- * IMPORTANT: Always also test against actual MySQL 8.4 (see docker-compose.yml and Phase 3 commands).
+ * Verifies Flyway migrations V1–V5 apply cleanly against real MySQL 8.4 via Testcontainers.
+ * Intentionally NOT disabled without Docker so CI never silently skips real MySQL verification.
  */
+@Testcontainers
 class FlywayMigrationTest {
+
+    @Container
+    static final MySQLContainer<?> MYSQL = new MySQLContainer<>(DockerImageName.parse("mysql:8.4"))
+            .withDatabaseName("nexora_ai")
+            .withUsername("nexora")
+            .withPassword("nexora_test");
 
     @Test
     void migratesSchemaFromV1ThroughV5AndEnforcesDeletionLifecycleAndBlocklist() throws Exception {
-        String jdbcUrl = "jdbc:h2:mem:nexora_flyway_test;MODE=MySQL;DATABASE_TO_LOWER=TRUE;NON_KEYWORDS=USER,VALUE;DB_CLOSE_DELAY=-1";
+        String jdbcUrl = MYSQL.getJdbcUrl();
+        String username = MYSQL.getUsername();
+        String password = MYSQL.getPassword();
 
         Flyway flyway = Flyway.configure()
-                .dataSource(jdbcUrl, "sa", "")
+                .dataSource(jdbcUrl, username, password)
                 .locations("classpath:db/migration")
                 .load();
 
         var result = flyway.migrate();
         assertTrue(result.migrationsExecuted >= 5, "Expected V1–V5 migrations to run.");
 
-        try (Connection conn = DriverManager.getConnection(jdbcUrl, "sa", "");
+        try (Connection conn = DriverManager.getConnection(jdbcUrl, username, password);
              Statement stmt = conn.createStatement()) {
 
             try (ResultSet rs = stmt.executeQuery("SELECT is_enabled, health_status FROM ai_providers WHERE provider_key = 'ollama'")) {

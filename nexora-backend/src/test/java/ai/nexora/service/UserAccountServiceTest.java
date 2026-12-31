@@ -13,10 +13,15 @@ import ai.nexora.security.VerifiedFirebaseToken;
 import com.google.firebase.FirebaseApp;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionStatus;
+import org.springframework.transaction.support.SimpleTransactionStatus;
 
 import java.lang.reflect.Field;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -29,6 +34,8 @@ class UserAccountServiceTest {
     private SubscriptionRepository subscriptionRepository;
     private BlockedIdentityRepository blockedIdentityRepository;
     private AuditLogService auditLogService;
+    private ObjectProvider<FirebaseApp> firebaseAppProvider;
+    private PlatformTransactionManager transactionManager;
     private UserAccountService service;
 
     @BeforeEach
@@ -39,13 +46,15 @@ class UserAccountServiceTest {
         subscriptionRepository = mock(SubscriptionRepository.class);
         blockedIdentityRepository = mock(BlockedIdentityRepository.class);
         auditLogService = mock(AuditLogService.class);
-        ObjectProvider<FirebaseApp> firebaseAppProvider = mock(ObjectProvider.class);
+        firebaseAppProvider = mock(ObjectProvider.class);
+        transactionManager = mock(PlatformTransactionManager.class);
         when(firebaseAppProvider.getIfAvailable()).thenReturn(null);
         when(blockedIdentityRepository.findById(anyString())).thenReturn(Optional.empty());
+        when(transactionManager.getTransaction(any())).thenAnswer(inv -> new SimpleTransactionStatus());
 
         service = new UserAccountService(
                 userRepository, roleRepository, subscriptionRepository,
-                blockedIdentityRepository, auditLogService, firebaseAppProvider, 100, false);
+                blockedIdentityRepository, auditLogService, firebaseAppProvider, transactionManager, 100, false);
     }
 
     @Test
@@ -105,9 +114,21 @@ class UserAccountServiceTest {
         active.setAccountStatus(User.AccountStatus.ACTIVE);
         active.setDeletionStatus(User.DeletionStatus.NONE);
 
+        BlockedIdentity storedBlock = new BlockedIdentity();
+        storedBlock.setFirebaseUid("fb-100");
+        AtomicReference<BlockedIdentity.RemoteDeleteStatus> statusAtSaveAndFlush = new AtomicReference<>();
+
         when(userRepository.findById("u-100")).thenReturn(Optional.of(active));
+        when(userRepository.saveAndFlush(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
         when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
-        when(blockedIdentityRepository.saveAndFlush(any(BlockedIdentity.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(blockedIdentityRepository.findById("fb-100"))
+                .thenReturn(Optional.empty())
+                .thenReturn(Optional.of(storedBlock));
+        when(blockedIdentityRepository.saveAndFlush(any(BlockedIdentity.class))).thenAnswer(inv -> {
+            BlockedIdentity b = inv.getArgument(0);
+            statusAtSaveAndFlush.set(b.getRemoteDeleteStatus());
+            return b;
+        });
         when(blockedIdentityRepository.save(any(BlockedIdentity.class))).thenAnswer(inv -> inv.getArgument(0));
 
         UserAccountService.DeletionResult result = service.deleteAccount("u-100", "127.0.0.1");
@@ -119,13 +140,63 @@ class UserAccountServiceTest {
         assertNull(active.getFirebaseUid());
         assertEquals("Deleted User", active.getFullName());
         assertTrue(active.getEmail().startsWith("deleted-u-100@"));
-        verify(blockedIdentityRepository).saveAndFlush(argThat(b ->
-                "fb-100".equals(b.getFirebaseUid())
-                        && b.getRemoteDeleteStatus() == BlockedIdentity.RemoteDeleteStatus.PENDING));
+        assertEquals(BlockedIdentity.RemoteDeleteStatus.PENDING, statusAtSaveAndFlush.get());
+        verify(blockedIdentityRepository).saveAndFlush(any(BlockedIdentity.class));
         verify(blockedIdentityRepository).save(argThat(b ->
                 "fb-100".equals(b.getFirebaseUid())
                         && b.getReason() == BlockedIdentity.Reason.DELETED
                         && b.getRemoteDeleteStatus() == BlockedIdentity.RemoteDeleteStatus.FAILED));
+    }
+
+    @Test
+    void deleteAccountCommitsPendingBlockBeforeAttemptingRemoteFirebaseDelete() {
+        UserAccountService remoteEnabledService = new UserAccountService(
+                userRepository, roleRepository, subscriptionRepository,
+                blockedIdentityRepository, auditLogService, firebaseAppProvider, transactionManager, 100, true);
+
+        User active = new User();
+        setUserId(active, "u-200");
+        active.setFirebaseUid("fb-200");
+        active.setEmail("remote@example.com");
+        active.setFullName("Remote User");
+        active.setAccountStatus(User.AccountStatus.ACTIVE);
+        active.setDeletionStatus(User.DeletionStatus.NONE);
+
+        BlockedIdentity persistedPending = new BlockedIdentity();
+        persistedPending.setFirebaseUid("fb-200");
+        persistedPending.setUserId("u-200");
+        persistedPending.setReason(BlockedIdentity.Reason.PENDING_DELETION);
+        persistedPending.setRemoteDeleteStatus(BlockedIdentity.RemoteDeleteStatus.PENDING);
+
+        TransactionStatus tx1 = new SimpleTransactionStatus();
+        TransactionStatus tx2 = new SimpleTransactionStatus();
+        when(transactionManager.getTransaction(any())).thenReturn(tx1, tx2);
+        when(userRepository.findById("u-200")).thenReturn(Optional.of(active));
+        when(userRepository.saveAndFlush(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(blockedIdentityRepository.findById("fb-200"))
+                .thenReturn(Optional.empty())
+                .thenReturn(Optional.of(persistedPending));
+        AtomicReference<BlockedIdentity.RemoteDeleteStatus> statusAtSaveAndFlush = new AtomicReference<>();
+        when(blockedIdentityRepository.saveAndFlush(any(BlockedIdentity.class))).thenAnswer(inv -> {
+            BlockedIdentity b = inv.getArgument(0);
+            statusAtSaveAndFlush.set(b.getRemoteDeleteStatus());
+            return b;
+        });
+        when(blockedIdentityRepository.save(any(BlockedIdentity.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        UserAccountService.DeletionResult result = remoteEnabledService.deleteAccount("u-200", "127.0.0.1");
+
+        assertEquals(BlockedIdentity.RemoteDeleteStatus.PENDING, statusAtSaveAndFlush.get());
+        assertEquals(User.DeletionStatus.FAILED, result.deletionStatus());
+        assertEquals(BlockedIdentity.RemoteDeleteStatus.FAILED, result.remoteDeleteStatus());
+
+        InOrder order = inOrder(blockedIdentityRepository, transactionManager, firebaseAppProvider);
+        order.verify(blockedIdentityRepository).saveAndFlush(any(BlockedIdentity.class));
+        order.verify(transactionManager).commit(tx1);
+        order.verify(firebaseAppProvider).getIfAvailable();
+        order.verify(blockedIdentityRepository).save(any(BlockedIdentity.class));
+        order.verify(transactionManager).commit(tx2);
     }
 
     @Test

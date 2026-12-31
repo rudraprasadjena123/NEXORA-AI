@@ -11,6 +11,7 @@ import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.Map;
 import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
@@ -232,9 +233,14 @@ public abstract class AbstractHttpAIProvider implements AIProvider {
         }
 
         long start = System.currentTimeMillis();
-        CancellationToken cancel = request.effectiveCancellation();
-        ScheduledFuture<?> timeoutTask = TIMEOUT_SCHEDULER.schedule(
-                cancel::cancel, effectiveTimeout(request).toMillis(), TimeUnit.MILLISECONDS);
+        CancellationToken userCancel = request.effectiveCancellation();
+        CancellationToken streamCancel = new CancellationToken();
+        AtomicBoolean timedOut = new AtomicBoolean(false);
+        userCancel.onCancel(streamCancel::cancel);
+        ScheduledFuture<?> timeoutTask = TIMEOUT_SCHEDULER.schedule(() -> {
+            timedOut.set(true);
+            streamCancel.cancel();
+        }, effectiveTimeout(request).toMillis(), TimeUnit.MILLISECONDS);
 
         try {
             HttpRequest httpReq = buildStreamRequest(request);
@@ -259,8 +265,8 @@ public abstract class AbstractHttpAIProvider implements AIProvider {
             listener.accept(new StreamEvent.Start(providerKey(), modelCode, resolveDisplayName(modelCode)));
 
             SseStreamReader.StreamOutcome outcome = isNdjsonStream()
-                    ? SseStreamReader.readNdjson(httpResp.body(), providerKey(), modelCode, start, cancel, listener, this::handleStreamChunk)
-                    : SseStreamReader.readSse(httpResp.body(), providerKey(), modelCode, start, cancel, listener, this::handleStreamChunk);
+                    ? SseStreamReader.readNdjson(httpResp.body(), providerKey(), modelCode, start, streamCancel, listener, this::handleStreamChunk)
+                    : SseStreamReader.readSse(httpResp.body(), providerKey(), modelCode, start, streamCancel, listener, this::handleStreamChunk);
 
             long latency = System.currentTimeMillis() - start;
             if (outcome.completed()) {
@@ -276,26 +282,54 @@ public abstract class AbstractHttpAIProvider implements AIProvider {
             }
 
             boolean partial = !outcome.accumulatedText().isEmpty();
-            if (!outcome.cancelled() && shouldTripCircuit(outcome.errorCode())) {
+            boolean userCancelled = userCancel.isCancelled();
+            boolean isTimeout = (timedOut.get() || outcome.errorCode() == ProviderErrorCode.TIMEOUT) && !userCancelled;
+
+            String status;
+            ProviderErrorCode errCode;
+            String errMsg;
+            boolean retryable;
+            if (isTimeout) {
                 circuitBreaker.recordFailure();
+                status = partial ? "PARTIAL" : "TIMEOUT";
+                errCode = ProviderErrorCode.TIMEOUT;
+                errMsg = providerKey() + " stream timed out.";
+                retryable = !partial;
+            } else if (userCancelled || outcome.cancelled()) {
+                status = "CANCELLED";
+                errCode = ProviderErrorCode.CANCELLED;
+                errMsg = outcome.errorMessage() == null ? "Stream cancelled." : outcome.errorMessage();
+                retryable = false;
+            } else {
+                errCode = outcome.errorCode() == null ? ProviderErrorCode.STREAM_INTERRUPTED : outcome.errorCode();
+                if (shouldTripCircuit(errCode)) {
+                    circuitBreaker.recordFailure();
+                }
+                status = partial ? "PARTIAL" : "ERROR";
+                errMsg = outcome.errorMessage();
+                retryable = !partial;
             }
-            String status = outcome.cancelled() ? "CANCELLED" : (partial ? "PARTIAL" : "ERROR");
+
             ProviderResponse err = new ProviderResponse(
                     providerKey(), modelCode, status,
                     partial ? outcome.accumulatedText() : null,
-                    outcome.errorCode() == null ? ProviderErrorCode.STREAM_INTERRUPTED.name() : outcome.errorCode().name(),
-                    outcome.errorMessage(),
+                    errCode.name(),
+                    errMsg,
                     latency, outcome.inputTokens(), outcome.outputTokens(),
-                    !outcome.cancelled() && !partial, outcome.ttftMs(), partial, false);
+                    retryable, outcome.ttftMs(), partial, false);
             listener.accept(new StreamEvent.Error(
                     providerKey(), modelCode, err.errorCode(), err.errorMessage(),
                     err.retryable(), outcome.accumulatedText()));
             return err;
         } catch (Exception ex) {
             long latency = System.currentTimeMillis() - start;
-            boolean cancelled = cancel.isCancelled();
-            ProviderErrorMapper.MappedError mapped = ProviderErrorMapper.mapException(providerKey(), ex, cancelled);
-            if (!cancelled && shouldTripCircuit(mapped.code())) {
+            boolean userCancelled = userCancel.isCancelled();
+            boolean isTimeout = timedOut.get() && !userCancelled;
+            ProviderErrorMapper.MappedError mapped = isTimeout
+                    ? new ProviderErrorMapper.MappedError("TIMEOUT", ProviderErrorCode.TIMEOUT,
+                            providerKey() + " stream timed out.", true, null)
+                    : ProviderErrorMapper.mapException(providerKey(), ex, userCancelled);
+            if (!userCancelled && shouldTripCircuit(mapped.code())) {
                 circuitBreaker.recordFailure();
             }
             ProviderResponse err = errorResponse(modelCode, mapped.status(), mapped.code(),
