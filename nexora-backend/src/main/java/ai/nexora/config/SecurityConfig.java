@@ -21,6 +21,7 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter;
+import org.springframework.security.web.header.writers.StaticHeadersWriter;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
@@ -59,7 +60,7 @@ public class SecurityConfig {
                             ReferrerPolicyHeaderWriter.ReferrerPolicy.STRICT_ORIGIN_WHEN_CROSS_ORIGIN));
                     headers.contentSecurityPolicy(csp -> csp.policyDirectives(
                             "default-src 'none'; frame-ancestors 'none'; base-uri 'none'"));
-                    headers.permissionsPolicyHeader(pp -> pp.policy(
+                    headers.addHeaderWriter(new StaticHeadersWriter("Permissions-Policy",
                             "camera=(), microphone=(), geolocation=(), payment=()"));
                     if (hstsEnabled) {
                         headers.httpStrictTransportSecurity(hsts -> hsts
