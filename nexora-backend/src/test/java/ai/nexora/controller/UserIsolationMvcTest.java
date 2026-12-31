@@ -2,11 +2,14 @@ package ai.nexora.controller;
 
 import ai.nexora.entity.Conversation;
 import ai.nexora.exception.GlobalExceptionHandler;
+import ai.nexora.exception.GlobalExceptionHandler.ApiException;
 import ai.nexora.repository.ConversationRepository;
 import ai.nexora.security.AuthenticatedUser;
+import ai.nexora.service.ConversationPersistenceService;
 import ai.nexora.service.UserAccountService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpStatus;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -35,9 +38,10 @@ class UserIsolationMvcTest {
 
     private final ConversationRepository conversationRepository = mock(ConversationRepository.class);
     private final UserAccountService userAccountService = mock(UserAccountService.class);
+    private final ConversationPersistenceService persistenceService = mock(ConversationPersistenceService.class);
 
     private final MockMvc mockMvc = MockMvcBuilders
-            .standaloneSetup(new ConversationController(conversationRepository, userAccountService))
+            .standaloneSetup(new ConversationController(conversationRepository, userAccountService, persistenceService))
             .setControllerAdvice(new GlobalExceptionHandler())
             .setCustomArgumentResolvers(new AuthenticationPrincipalArgumentResolver())
             .build();
@@ -69,11 +73,16 @@ class UserIsolationMvcTest {
 
         when(conversationRepository.findByIdAndUserIdAndDeletedAtIsNull("conv-owned-by-a", "user-b-id"))
                 .thenReturn(Optional.empty());
+        when(persistenceService.getConversationDetail("user-b-id", "conv-owned-by-a"))
+                .thenThrow(new ApiException(HttpStatus.NOT_FOUND, "Conversation not found."));
 
         mockMvc.perform(delete("/api/v1/conversations/conv-owned-by-a"))
                 .andExpect(status().isNotFound());
 
         mockMvc.perform(get("/api/v1/conversations/conv-owned-by-a"))
+                .andExpect(status().isNotFound());
+
+        mockMvc.perform(get("/api/v1/conversations/conv-owned-by-a/detail"))
                 .andExpect(status().isNotFound());
 
         verify(conversationRepository, never()).save(any(Conversation.class));

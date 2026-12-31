@@ -1,11 +1,21 @@
-import { useRef, useState, type ChangeEvent, type DragEvent, type FormEvent } from 'react';
-import { FileText, Loader2, UploadCloud, X } from 'lucide-react';
+import { useEffect, useRef, useState, type ChangeEvent, type DragEvent, type FormEvent } from 'react';
+import { FileText, Loader2, Trash2, UploadCloud, X } from 'lucide-react';
 import { isRemoteBackendConfigured, ApiError } from '../lib/apiClient';
-import { nexoraApi } from '../lib/nexoraApi';
+import { nexoraApi, type DocumentSummaryDto } from '../lib/nexoraApi';
 import { FormattedResponse } from './FormattedResponse';
 
 interface DocumentsViewProps {
-  onDocumentAnalyzed?: (entry: { filename: string; mode: string; question: string; answer: string }) => void;
+  userId?: string | null;
+  onDocumentAnalyzed?: (entry: {
+    filename: string;
+    mode: string;
+    question: string;
+    answer: string;
+    latencyMs?: number;
+    modelUsed?: string;
+    conversationId?: string;
+    messageId?: string;
+  }) => void;
   reopenedEntry?: { title: string; question: string; answer: string } | null;
 }
 
@@ -23,9 +33,12 @@ function inferMime(file: File): string {
   return 'text/plain';
 }
 
-export function DocumentsView({ onDocumentAnalyzed, reopenedEntry }: DocumentsViewProps) {
+export function DocumentsView({ userId, onDocumentAnalyzed, reopenedEntry }: DocumentsViewProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [savedDoc, setSavedDoc] = useState<DocumentSummaryDto | null>(null);
+  const [savedDocs, setSavedDocs] = useState<DocumentSummaryDto[]>([]);
+  const [loadingDocs, setLoadingDocs] = useState(false);
   const [previewText, setPreviewText] = useState<string | null>(null);
   const [pdfBase64, setPdfBase64] = useState<string | null>(null);
   const [mode, setMode] = useState<'summarize' | 'qa'>('summarize');
@@ -56,9 +69,32 @@ export function DocumentsView({ onDocumentAnalyzed, reopenedEntry }: DocumentsVi
   const remoteMode = isRemoteBackendConfigured();
   const allowedExts = remoteMode ? REMOTE_ALLOWED_EXTS : PREVIEW_ALLOWED_EXTS;
 
+  const refreshSavedDocs = async () => {
+    if (!remoteMode || !userId) return;
+    setLoadingDocs(true);
+    try {
+      const page = await nexoraApi.listDocuments(0, 20);
+      setSavedDocs(page.content ?? []);
+    } catch {
+      // Non-blocking library refresh
+    } finally {
+      setLoadingDocs(false);
+    }
+  };
+
+  useEffect(() => {
+    if (remoteMode && userId) {
+      void refreshSavedDocs();
+    } else {
+      setSavedDocs([]);
+      setSavedDoc(null);
+    }
+  }, [remoteMode, userId]);
+
   const loadFile = async (file: File) => {
     setError(null);
     setResult(null);
+    setSavedDoc(null);
     const lower = file.name.toLowerCase();
     if (!allowedExts.some((ext) => lower.endsWith(ext))) {
       setError(
@@ -107,8 +143,8 @@ export function DocumentsView({ onDocumentAnalyzed, reopenedEntry }: DocumentsVi
 
   const handleAnalyze = async (e: FormEvent) => {
     e.preventDefault();
-    if (!selectedFile) {
-      setError('Upload a document first.');
+    if (!selectedFile && !savedDoc) {
+      setError('Upload a document or select a saved document first.');
       return;
     }
     if (mode === 'qa' && !question.trim()) {
@@ -120,15 +156,23 @@ export function DocumentsView({ onDocumentAnalyzed, reopenedEntry }: DocumentsVi
     setLoading(true);
     try {
       const promptQuestion = mode === 'summarize' ? 'Summarize this document' : question.trim();
+      const targetName = savedDoc?.filename ?? selectedFile!.name;
       let data;
       if (remoteMode) {
-        const uploaded = await nexoraApi.uploadDocument(selectedFile);
-        if (uploaded.previewText) setPreviewText(uploaded.previewText);
-        data = await nexoraApi.askDocument(uploaded.document.id, { mode, question: promptQuestion });
+        if (savedDoc) {
+          data = await nexoraApi.askDocument(savedDoc.id, { mode, question: promptQuestion });
+        } else {
+          const uploaded = await nexoraApi.uploadDocument(selectedFile!);
+          if (uploaded.previewText) setPreviewText(uploaded.previewText);
+          setSavedDoc(uploaded.document);
+          setSelectedFile(null);
+          data = await nexoraApi.askDocument(uploaded.document.id, { mode, question: promptQuestion });
+          void refreshSavedDocs();
+        }
       } else {
-        const mimeType = inferMime(selectedFile);
+        const mimeType = inferMime(selectedFile!);
         data = await nexoraApi.analyzeDocument({
-          filename: selectedFile.name,
+          filename: targetName,
           mimeType,
           mode,
           question: promptQuestion,
@@ -138,10 +182,14 @@ export function DocumentsView({ onDocumentAnalyzed, reopenedEntry }: DocumentsVi
       }
       setResult(data);
       onDocumentAnalyzed?.({
-        filename: selectedFile.name,
+        filename: targetName,
         mode,
-        question: mode === 'summarize' ? `Summarize ${selectedFile.name}` : question.trim(),
+        question: mode === 'summarize' ? `Summarize ${targetName}` : question.trim(),
         answer: data.answer,
+        latencyMs: data.latencyMs,
+        modelUsed: data.modelUsed,
+        conversationId: data.conversationId,
+        messageId: data.messageId,
       });
     } catch (err) {
       setError(
@@ -151,6 +199,19 @@ export function DocumentsView({ onDocumentAnalyzed, reopenedEntry }: DocumentsVi
       );
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleDeleteSavedDoc = async (id: string) => {
+    try {
+      await nexoraApi.deleteDocument(id);
+      setSavedDocs((prev) => prev.filter((d) => d.id !== id));
+      if (savedDoc?.id === id) {
+        setSavedDoc(null);
+        setResult(null);
+      }
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Unable to delete document.');
     }
   };
 
@@ -209,21 +270,22 @@ export function DocumentsView({ onDocumentAnalyzed, reopenedEntry }: DocumentsVi
             </p>
           </div>
 
-          {selectedFile && (
+          {(selectedFile || savedDoc) && (
             <div className="flex items-center justify-between gap-3 rounded-md border border-slate-200 dark:border-slate-800 px-3.5 py-2.5 text-xs">
               <div className="flex items-center gap-2 min-w-0">
                 <FileText className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
                 <span className="font-mono font-medium truncate text-slate-900 dark:text-slate-100">
-                  {selectedFile.name}
+                  {savedDoc?.filename ?? selectedFile?.name}
                 </span>
                 <span className="text-slate-500 dark:text-slate-400 shrink-0 tabular-nums">
-                  ({Math.max(1, Math.round(selectedFile.size / 1024))} KB)
+                  ({Math.max(1, Math.round(((savedDoc?.sizeBytes ?? selectedFile?.size) ?? 0) / 1024))} KB{savedDoc ? ' · Saved' : ''})
                 </span>
               </div>
               <button
                 type="button"
                 onClick={() => {
                   setSelectedFile(null);
+                  setSavedDoc(null);
                   setPreviewText(null);
                   setPdfBase64(null);
                   setResult(null);
@@ -277,7 +339,7 @@ export function DocumentsView({ onDocumentAnalyzed, reopenedEntry }: DocumentsVi
 
           <button
             type="submit"
-            disabled={loading || !selectedFile}
+            disabled={loading || (!selectedFile && !savedDoc)}
             className="w-full py-2.5 px-4 text-sm font-medium rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white inline-flex items-center justify-center gap-2 cursor-pointer"
           >
             {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
@@ -329,6 +391,64 @@ export function DocumentsView({ onDocumentAnalyzed, reopenedEntry }: DocumentsVi
           </section>
         </div>
       </div>
+
+      {remoteMode && userId && (
+        <section className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 p-5 space-y-3">
+          <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-2.5">
+            <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+              Saved Document Library ({savedDocs.length})
+            </h2>
+            {loadingDocs && <Loader2 className="w-3.5 h-3.5 animate-spin text-slate-400" />}
+          </div>
+          {savedDocs.length === 0 ? (
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Uploaded files are stored privately for follow-up Q&A without re-uploading.
+            </p>
+          ) : (
+            <div className="divide-y divide-slate-200 dark:divide-slate-800">
+              {savedDocs.map((doc) => (
+                <div key={doc.id} className="py-2.5 flex items-center justify-between gap-3 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSavedDoc(doc);
+                      setSelectedFile(null);
+                      setPreviewText(null);
+                      setPdfBase64(null);
+                      setError(null);
+                      if (doc.summaryText) {
+                        setResult({
+                          filename: doc.filename,
+                          answer: doc.summaryText,
+                          chunkCount: doc.chunkCount,
+                          latencyMs: 0,
+                          modelUsed: 'Saved summary',
+                        });
+                      }
+                    }}
+                    className={`min-w-0 text-left flex-1 cursor-pointer hover:text-indigo-600 dark:hover:text-indigo-400 ${
+                      savedDoc?.id === doc.id ? 'font-semibold text-indigo-600 dark:text-indigo-400' : 'text-slate-800 dark:text-slate-200'
+                    }`}
+                  >
+                    <div className="truncate font-mono">{doc.filename}</div>
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                      {Math.max(1, Math.round(doc.sizeBytes / 1024))} KB · {doc.chunkCount} chunk{doc.chunkCount === 1 ? '' : 's'} · {doc.extractionStatus}
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleDeleteSavedDoc(doc.id)}
+                    className="p-1.5 rounded text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 cursor-pointer shrink-0"
+                    aria-label={`Delete ${doc.filename}`}
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
     </div>
   );
 }

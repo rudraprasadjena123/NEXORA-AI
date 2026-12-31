@@ -49,6 +49,8 @@ export interface DocumentAnalyzeResponse {
   latencyMs: number;
   modelUsed: string;
   usage?: { used: number; limit: number };
+  conversationId?: string;
+  messageId?: string;
 }
 
 export interface ResearchHitDto {
@@ -76,6 +78,70 @@ export interface ConversationDto {
   pinned: boolean;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface ConversationModelResponseDto {
+  id: string;
+  modelId: string;
+  provider: string;
+  modelDisplayName: string;
+  roundNumber: number;
+  status: 'SUCCESS' | 'PARTIAL' | 'CANCELLED' | 'TIMEOUT' | 'RATE_LIMITED' | 'ERROR';
+  text?: string | null;
+  errorCode?: string | null;
+  latencyMs: number;
+  inputTokens?: number | null;
+  outputTokens?: number | null;
+  favorite: boolean;
+  createdAt: string;
+}
+
+export interface ConversationDisagreementDto {
+  id: string;
+  topic: string;
+  severity: 'LOW' | 'MEDIUM' | 'HIGH';
+  type: 'CONTRADICTION' | 'UNSUPPORTED_CLAIM' | 'SCOPE_GAP' | 'TONE_DIFF';
+  explanation: string;
+  evidenceNote: string;
+  modelsInvolved: string[];
+}
+
+export interface ConversationEvaluationDto {
+  id: string;
+  judgeModelId: string;
+  judgeModelName: string;
+  evaluationType: 'JUDGE' | 'DEBATE_VERDICT';
+  similarities: string[];
+  disagreements: ConversationDisagreementDto[];
+  rubric: {
+    modelDisplayName: string;
+    relevance: string;
+    completeness: string;
+    logicalConsistency: string;
+    clarity: string;
+    evidenceNote: string;
+    missingInformation: string;
+  }[];
+  consolidatedAnswer: string;
+  uncertaintyNotes: string;
+  disclaimer: string;
+  createdAt: string;
+}
+
+export interface ConversationMessageDetailDto {
+  id: string;
+  senderType: 'USER' | 'SYSTEM';
+  taskCategory: string;
+  content: string;
+  documentId?: string | null;
+  createdAt: string;
+  responses: ConversationModelResponseDto[];
+  evaluations: ConversationEvaluationDto[];
+}
+
+export interface ConversationDetailResponseDto {
+  conversation: ConversationDto;
+  messages: ConversationMessageDetailDto[];
 }
 
 export interface PagedResponseDto<T> {
@@ -191,6 +257,7 @@ export const nexoraApi = {
     maxAgents?: number;
     requireVision?: boolean;
     fallbackEnabled?: boolean;
+    conversationId?: string;
   }) =>
     apiJson<T>('/api/v1/arena/ask', {
       method: 'POST',
@@ -208,6 +275,7 @@ export const nexoraApi = {
       maxAgents?: number;
       requireVision?: boolean;
       fallbackEnabled?: boolean;
+      conversationId?: string;
     },
     signal?: AbortSignal
   ) =>
@@ -223,6 +291,8 @@ export const nexoraApi = {
     question: string;
     responses: unknown[];
     judgeModelId: string;
+    conversationId?: string;
+    messageId?: string;
   }) =>
     apiJson<T>('/api/v1/evaluations/judge', {
       method: 'POST',
@@ -234,6 +304,8 @@ export const nexoraApi = {
     question: string;
     initialResponses: unknown[];
     judgeModelId: string;
+    conversationId?: string;
+    messageId?: string;
   }) =>
     apiJson<T>('/api/v1/debate/run', {
       method: 'POST',
@@ -302,6 +374,9 @@ export const nexoraApi = {
     if (q?.trim()) params.set('q', q.trim());
     return apiJson<PagedResponseDto<ConversationDto>>(`/api/v1/conversations?${params.toString()}`);
   },
+
+  getConversationDetail: (id: string) =>
+    apiJson<ConversationDetailResponseDto>(`/api/v1/conversations/${encodeURIComponent(id)}/detail`),
 
   createConversation: (payload: {
     title: string;

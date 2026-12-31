@@ -3,6 +3,7 @@ package ai.nexora.ai.router;
 import ai.nexora.ai.provider.AIProvider;
 import ai.nexora.ai.provider.AIProvider.*;
 import ai.nexora.ai.provider.ProviderReliabilityConfig;
+import jakarta.annotation.PreDestroy;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -74,6 +75,11 @@ public class ModelRouter {
     /** Convenience constructor for unit tests. */
     public ModelRouter(List<AIProvider> providerList, int maxAgents) {
         this(providerList, maxAgents, ProviderReliabilityConfig.defaults());
+    }
+
+    @PreDestroy
+    public void shutdown() {
+        executor.shutdownNow();
     }
 
     public int getMaxAgents() {

@@ -127,7 +127,9 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
   const [authNotice, setAuthNotice] = useState<string | null>(null);
 
   useEffect(() => {
-    void testConnection();
+    if (!isRemoteBackendConfigured()) {
+      void testConnection();
+    }
     setTokenProvider(async () => (auth.currentUser ? auth.currentUser.getIdToken() : null));
     const unsubscribe = onIdTokenChanged(
       auth,

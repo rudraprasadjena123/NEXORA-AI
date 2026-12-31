@@ -44,9 +44,101 @@ import {
   syncUserDailyUsage,
   updateCloudConversationMeta,
 } from './lib/firestoreStore';
+import { isRemoteBackendConfigured } from './lib/apiClient';
+import { nexoraApi, type ConversationDetailResponseDto, type ConversationDto } from './lib/nexoraApi';
 import type { DebateRunResult, JudgeEvaluationResult } from './components/ComparisonView';
 import type { SavedConversation } from './components/HistoryView';
 import type { ProfileTaskCategory, ProfileThemePreference } from './components/ProfileView';
+
+function mapRemoteConversationSummary(dto: ConversationDto): SavedConversation {
+  const mode: SavedConversation['mode'] =
+    dto.mode === 'COMPARISON' ? 'JUDGE' : dto.mode;
+  return {
+    id: dto.id,
+    title: dto.title,
+    mode,
+    question: dto.title,
+    responses: [],
+    pinned: dto.pinned,
+    createdAt: dto.updatedAt || dto.createdAt,
+  };
+}
+
+function hydrateFromDetail(detail: ConversationDetailResponseDto): {
+  mode: SavedConversation['mode'];
+  question: string;
+  messageId: string | null;
+  responses: ProviderResponse[];
+  evaluation: JudgeEvaluationResult | null;
+  debate: DebateRunResult | null;
+  documentAnswer?: string;
+} {
+  const messages = detail.messages ?? [];
+  const latest = messages[messages.length - 1];
+  const round1: ProviderResponse[] = (latest?.responses ?? [])
+    .filter((r) => r.roundNumber === 1)
+    .map((r) => ({
+      modelId: r.modelId,
+      provider: r.provider,
+      modelDisplayName: r.modelDisplayName,
+      status: r.status === 'ERROR' ? 'ERROR' : r.status,
+      text: r.text ?? undefined,
+      errorCode: r.errorCode ?? undefined,
+      latencyMs: r.latencyMs ?? 0,
+      inputTokens: r.inputTokens ?? undefined,
+      outputTokens: r.outputTokens ?? undefined,
+    }));
+  const rebuttals: ProviderResponse[] = (latest?.responses ?? [])
+    .filter((r) => r.roundNumber === 2)
+    .map((r) => ({
+      modelId: r.modelId,
+      provider: r.provider,
+      modelDisplayName: r.modelDisplayName,
+      status: r.status === 'ERROR' ? 'ERROR' : r.status,
+      text: r.text ?? undefined,
+      errorCode: r.errorCode ?? undefined,
+      latencyMs: r.latencyMs ?? 0,
+      inputTokens: r.inputTokens ?? undefined,
+      outputTokens: r.outputTokens ?? undefined,
+    }));
+  const latestEval = latest?.evaluations?.[0];
+  const mappedEval: JudgeEvaluationResult | null = latestEval
+    ? {
+        judgeModelId: latestEval.judgeModelId,
+        judgeModelName: latestEval.judgeModelName,
+        evaluationType: latestEval.evaluationType,
+        similarities: latestEval.similarities ?? [],
+        disagreements: latestEval.disagreements ?? [],
+        rubric: latestEval.rubric ?? [],
+        consolidatedAnswer: latestEval.consolidatedAnswer,
+        uncertaintyNotes: latestEval.uncertaintyNotes,
+        disclaimer: latestEval.disclaimer,
+        latencyMs: 0,
+      }
+    : null;
+  const mappedDebate: DebateRunResult | null =
+    latestEval?.evaluationType === 'DEBATE_VERDICT' && mappedEval
+      ? {
+          initialResponses: round1,
+          rebuttalResponses: rebuttals,
+          verdict: mappedEval,
+          roundsExecuted: rebuttals.length > 0 ? 1 : 0,
+          dailyUsed: 0,
+          dailyLimit: 0,
+        }
+      : null;
+  const mode: SavedConversation['mode'] =
+    detail.conversation.mode === 'COMPARISON' ? 'JUDGE' : detail.conversation.mode;
+  return {
+    mode,
+    question: latest?.content || detail.conversation.title,
+    messageId: latest?.id ?? null,
+    responses: round1,
+    evaluation: mappedEval && latestEval?.evaluationType === 'JUDGE' ? mappedEval : null,
+    debate: mappedDebate,
+    documentAnswer: mode === 'DOCUMENT_QA' ? round1[0]?.text : undefined,
+  };
+}
 
 const ComparisonView = lazy(() =>
   import('./components/ComparisonView').then((m) => ({ default: m.ComparisonView }))
@@ -166,12 +258,15 @@ function NexoraAppShell() {
     }
   });
 
+  const remoteMode = isRemoteBackendConfigured();
+
   // Shared live Arena -> Comparison/Judge/Debate state
   const [lastQuestion, setLastQuestion] = useState('');
   const [lastResponses, setLastResponses] = useState<ProviderResponse[]>([]);
   const [lastEvaluation, setLastEvaluation] = useState<JudgeEvaluationResult | null>(null);
   const [lastDebate, setLastDebate] = useState<DebateRunResult | null>(null);
   const [activeConvId, setActiveConvId] = useState<string | null>(null);
+  const [activeMessageId, setActiveMessageId] = useState<string | null>(null);
   const [reopenedDoc, setReopenedDoc] = useState<{
     title: string;
     question: string;
@@ -211,7 +306,7 @@ function NexoraAppShell() {
     }
   });
 
-  // Hydrate cloud profile & conversations whenever Firebase Auth resolves a signed-in user
+  // Hydrate profile & conversations from Spring Boot (when VITE_API_BASE_URL is set) or Firestore (preview mode)
   useEffect(() => {
     if (!authReady) return;
     if (!user) {
@@ -222,6 +317,24 @@ function NexoraAppShell() {
     let cancelled = false;
     (async () => {
       try {
+        if (remoteMode) {
+          const profile = await nexoraApi.getProfile().catch(() => nexoraApi.getMe());
+          if (cancelled) return;
+          setProfileDisplayName(profile.fullName || user.displayName || 'NEXORA User');
+          if (profile.theme === 'light' || profile.theme === 'dark' || profile.theme === 'system') {
+            setThemePreference(profile.theme);
+          }
+          if (profile.usage) {
+            setCloudDailyUsed(profile.usage.used);
+            setCloudDailyLimit(profile.usage.limit);
+          }
+          const page = await nexoraApi.listConversations(0, 50);
+          if (!cancelled) {
+            setConversations((page.content ?? []).map(mapRemoteConversationSummary));
+          }
+          return;
+        }
+
         const profile = await ensureUserProfile(user, {
           defaultTaskCategory,
           themePreference,
@@ -238,14 +351,14 @@ function NexoraAppShell() {
           setConversations(cloudConvs);
         }
       } catch (err) {
-        console.error('Failed to hydrate cloud workspace:', err);
+        console.error('Failed to hydrate workspace:', err);
       }
     })();
 
     return () => {
       cancelled = true;
     };
-  }, [authReady, user?.uid]);
+  }, [authReady, user?.uid, remoteMode]);
 
   // Persist guest conversation history only when signed out
   useEffect(() => {
@@ -547,13 +660,17 @@ function NexoraAppShell() {
             {activeSection === 'arena' && (
               <ArenaView
                 defaultTaskCategory={defaultTaskCategory}
-                onResultReady={(q, resps) => {
+                userId={user?.uid ?? null}
+                onResultReady={(q, resps, meta) => {
                   setLastQuestion(q);
                   setLastResponses(resps);
                   setLastEvaluation(null);
                   setLastDebate(null);
-                  const id = `conv-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+                  const id =
+                    meta?.conversationId ??
+                    `conv-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
                   setActiveConvId(id);
+                  setActiveMessageId(meta?.messageId ?? null);
                   const entry: SavedConversation = {
                     id,
                     title: q.trim().slice(0, 64) || 'Untitled Arena Query',
@@ -565,9 +682,12 @@ function NexoraAppShell() {
                     pinned: false,
                     createdAt: new Date().toISOString(),
                   };
-                  setConversations((prev) => [entry, ...prev].slice(0, 50));
+                  setConversations((prev) => [entry, ...prev.filter((c) => c.id !== id)].slice(0, 50));
 
-                  if (user) {
+                  if (meta?.dailyUsed !== undefined) setCloudDailyUsed(meta.dailyUsed);
+                  if (meta?.dailyLimit !== undefined) setCloudDailyLimit(meta.dailyLimit);
+
+                  if (user && !remoteMode) {
                     const nextUsed = Math.min(cloudDailyLimit, cloudDailyUsed + resps.length);
                     setCloudDailyUsed(nextUsed);
                     void saveCloudConversation(user.uid, entry).catch(console.error);
@@ -596,33 +716,41 @@ function NexoraAppShell() {
                 responses={lastResponses}
                 evaluation={lastEvaluation}
                 debate={lastDebate}
-                onSetEvaluation={(ev) => {
+                conversationId={remoteMode ? activeConvId : null}
+                messageId={remoteMode ? activeMessageId : null}
+                onSetEvaluation={(ev, meta) => {
                   setLastEvaluation(ev);
-                  if (activeConvId && ev) {
+                  const targetConvId = meta?.conversationId ?? activeConvId;
+                  if (meta?.conversationId) setActiveConvId(meta.conversationId);
+                  if (meta?.messageId) setActiveMessageId(meta.messageId);
+                  if (targetConvId && ev) {
                     setConversations((prev) =>
                       prev.map((c) =>
-                        c.id === activeConvId ? { ...c, mode: 'JUDGE', evaluation: ev } : c
+                        c.id === targetConvId ? { ...c, mode: 'JUDGE', evaluation: ev } : c
                       )
                     );
-                    if (user) {
-                      void attachCloudEvaluation(user.uid, activeConvId, 'JUDGE', ev, lastDebate).catch(
+                    if (user && !remoteMode) {
+                      void attachCloudEvaluation(user.uid, targetConvId, 'JUDGE', ev, lastDebate).catch(
                         console.error
                       );
                     }
                   }
                 }}
-                onSetDebate={(dbResult) => {
+                onSetDebate={(dbResult, meta) => {
                   setLastDebate(dbResult);
-                  if (activeConvId && dbResult) {
+                  const targetConvId = meta?.conversationId ?? activeConvId;
+                  if (meta?.conversationId) setActiveConvId(meta.conversationId);
+                  if (meta?.messageId) setActiveMessageId(meta.messageId);
+                  if (targetConvId && dbResult) {
                     setConversations((prev) =>
                       prev.map((c) =>
-                        c.id === activeConvId ? { ...c, mode: 'DEBATE', debate: dbResult } : c
+                        c.id === targetConvId ? { ...c, mode: 'DEBATE', debate: dbResult } : c
                       )
                     );
-                    if (user) {
+                    if (user && !remoteMode) {
                       void attachCloudEvaluation(
                         user.uid,
-                        activeConvId,
+                        targetConvId,
                         'DEBATE',
                         lastEvaluation,
                         dbResult
@@ -635,11 +763,15 @@ function NexoraAppShell() {
             )}
             {activeSection === 'documents' && (
               <DocumentsView
+                userId={user?.uid ?? null}
                 reopenedEntry={reopenedDoc}
                 onDocumentAnalyzed={(entry) => {
                   setReopenedDoc(null);
+                  const docId =
+                    entry.conversationId ??
+                    `doc-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
                   const docConv: SavedConversation = {
-                    id: `doc-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+                    id: docId,
                     title: entry.filename,
                     mode: 'DOCUMENT_QA',
                     question: entry.question,
@@ -648,18 +780,18 @@ function NexoraAppShell() {
                     pinned: false,
                     createdAt: new Date().toISOString(),
                   };
-                  setConversations((prev) => [docConv, ...prev].slice(0, 50));
-                  if (user) {
+                  setConversations((prev) => [docConv, ...prev.filter((c) => c.id !== docId)].slice(0, 50));
+                  if (user && !remoteMode) {
                     const nextUsed = Math.min(cloudDailyLimit, cloudDailyUsed + 1);
                     setCloudDailyUsed(nextUsed);
                     void saveCloudConversation(user.uid, docConv).catch(console.error);
                     void recordCloudUsageLogs(user.uid, [
                       {
                         provider: 'gemini',
-                        modelId: 'gemini-3.5-flash-lite',
+                        modelId: entry.modelUsed || 'gemini-3.5-flash-lite',
                         requestType: 'DOC_QA',
                         outcome: 'SUCCESS',
-                        latencyMs: 0,
+                        latencyMs: entry.latencyMs ?? 0,
                         inputTokens: Math.ceil(entry.question.length / 4),
                         outputTokens: Math.ceil(entry.answer.length / 4),
                       },
@@ -672,10 +804,21 @@ function NexoraAppShell() {
             {activeSection === 'history' && (
               <HistoryView
                 conversations={conversations}
+                syncLabel={
+                  remoteMode && user
+                    ? 'Synced privately via Spring Boot & MySQL (zero API keys stored).'
+                    : user
+                    ? 'Synced privately via Cloud Firestore (zero API keys stored).'
+                    : 'Stored locally in your browser preview (zero API keys stored).'
+                }
                 onRename={(id, title) => {
                   setConversations((prev) => prev.map((c) => (c.id === id ? { ...c, title } : c)));
                   if (user) {
-                    void updateCloudConversationMeta(user.uid, id, { title }).catch(console.error);
+                    if (remoteMode) {
+                      void nexoraApi.updateConversation(id, { title }).catch(console.error);
+                    } else {
+                      void updateCloudConversationMeta(user.uid, id, { title }).catch(console.error);
+                    }
                   }
                 }}
                 onTogglePin={(id) => {
@@ -685,32 +828,65 @@ function NexoraAppShell() {
                     prev.map((c) => (c.id === id ? { ...c, pinned: nextPinned } : c))
                   );
                   if (user) {
-                    void updateCloudConversationMeta(user.uid, id, { pinned: nextPinned }).catch(
-                      console.error
-                    );
+                    if (remoteMode) {
+                      void nexoraApi.updateConversation(id, { pinned: nextPinned }).catch(console.error);
+                    } else {
+                      void updateCloudConversationMeta(user.uid, id, { pinned: nextPinned }).catch(
+                        console.error
+                      );
+                    }
                   }
                 }}
                 onDelete={(id) => {
                   setConversations((prev) => prev.filter((c) => c.id !== id));
-                  if (activeConvId === id) setActiveConvId(null);
+                  if (activeConvId === id) {
+                    setActiveConvId(null);
+                    setActiveMessageId(null);
+                  }
                   if (user) {
-                    void deleteCloudConversation(user.uid, id).catch(console.error);
+                    if (remoteMode) {
+                      void nexoraApi.deleteConversation(id).catch(console.error);
+                    } else {
+                      void deleteCloudConversation(user.uid, id).catch(console.error);
+                    }
                   }
                 }}
-                onOpenConversation={(conv) => {
-                  if (conv.mode === 'DOCUMENT_QA') {
+                onOpenConversation={async (conv) => {
+                  let hydrated = conv;
+                  if (remoteMode && user && conv.responses.length === 0 && !conv.documentAnswer) {
+                    try {
+                      const detail = await nexoraApi.getConversationDetail(conv.id);
+                      const mapped = hydrateFromDetail(detail);
+                      setActiveMessageId(mapped.messageId);
+                      hydrated = {
+                        ...conv,
+                        mode: mapped.mode,
+                        question: mapped.question,
+                        responses: mapped.responses,
+                        evaluation: mapped.evaluation,
+                        debate: mapped.debate,
+                        documentAnswer: mapped.documentAnswer,
+                      };
+                      setConversations((prev) =>
+                        prev.map((c) => (c.id === conv.id ? hydrated : c))
+                      );
+                    } catch (err) {
+                      console.error('Failed to load conversation detail:', err);
+                    }
+                  }
+                  if (hydrated.mode === 'DOCUMENT_QA') {
                     setReopenedDoc({
-                      title: conv.title,
-                      question: conv.question,
-                      answer: conv.documentAnswer || '',
+                      title: hydrated.title,
+                      question: hydrated.question,
+                      answer: hydrated.documentAnswer || '',
                     });
                     openWorkspace('documents');
                   } else {
-                    setActiveConvId(conv.id);
-                    setLastQuestion(conv.question);
-                    setLastResponses(conv.responses);
-                    setLastEvaluation(conv.evaluation ?? null);
-                    setLastDebate(conv.debate ?? null);
+                    setActiveConvId(hydrated.id);
+                    setLastQuestion(hydrated.question);
+                    setLastResponses(hydrated.responses);
+                    setLastEvaluation(hydrated.evaluation ?? null);
+                    setLastDebate(hydrated.debate ?? null);
                     openWorkspace('compare');
                   }
                 }}
@@ -737,6 +913,7 @@ function NexoraAppShell() {
                   setProfileDisplayName('Guest');
                   setConversations([]);
                   setActiveConvId(null);
+                  setActiveMessageId(null);
                   setLastQuestion('');
                   setLastResponses([]);
                   setLastEvaluation(null);
@@ -770,7 +947,9 @@ function NexoraAppShell() {
 
         <footer className="border-t border-slate-200 dark:border-slate-800 px-4 sm:px-6 lg:px-8 py-5 text-xs text-slate-500 dark:text-slate-400 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <span>NEXORA AI — Multi-Model Intelligence Platform</span>
-          <span>Cloud Sync & Multi-Provider Auth Enabled</span>
+          <span>
+            {remoteMode ? 'Spring Boot + MySQL Production Mode' : 'Cloud Sync & Multi-Provider Auth Enabled'}
+          </span>
         </footer>
       </div>
     </div>

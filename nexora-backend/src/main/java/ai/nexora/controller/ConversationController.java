@@ -1,5 +1,6 @@
 package ai.nexora.controller;
 
+import ai.nexora.dto.ApiDtos.ConversationDetailResponse;
 import ai.nexora.dto.ApiDtos.ConversationResponse;
 import ai.nexora.dto.ApiDtos.PagedResponse;
 import ai.nexora.dto.ApiDtos.UpsertConversationRequest;
@@ -8,6 +9,7 @@ import ai.nexora.entity.User;
 import ai.nexora.exception.GlobalExceptionHandler.ApiException;
 import ai.nexora.repository.ConversationRepository;
 import ai.nexora.security.AuthenticatedUser;
+import ai.nexora.service.ConversationPersistenceService;
 import ai.nexora.service.UserAccountService;
 import jakarta.validation.Valid;
 import org.springframework.data.domain.Page;
@@ -27,12 +29,22 @@ public class ConversationController {
 
     private final ConversationRepository conversationRepository;
     private final UserAccountService userAccountService;
+    private final ConversationPersistenceService persistenceService;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public ConversationController(
+            ConversationRepository conversationRepository,
+            UserAccountService userAccountService,
+            ConversationPersistenceService persistenceService) {
+        this.conversationRepository = conversationRepository;
+        this.userAccountService = userAccountService;
+        this.persistenceService = persistenceService;
+    }
 
     public ConversationController(
             ConversationRepository conversationRepository,
             UserAccountService userAccountService) {
-        this.conversationRepository = conversationRepository;
-        this.userAccountService = userAccountService;
+        this(conversationRepository, userAccountService, null);
     }
 
     @GetMapping
@@ -74,6 +86,17 @@ public class ConversationController {
                 .map(ConversationResponse::from)
                 .map(ResponseEntity::ok)
                 .orElseGet(() -> ResponseEntity.notFound().build());
+    }
+
+    @GetMapping("/{id}/detail")
+    public ResponseEntity<ConversationDetailResponse> getDetail(
+            @PathVariable String id,
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+        requirePrincipal(principal);
+        if (persistenceService == null) {
+            throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "Conversation detail service unavailable.");
+        }
+        return ResponseEntity.ok(persistenceService.getConversationDetail(principal.userId(), id.trim()));
     }
 
     @PostMapping

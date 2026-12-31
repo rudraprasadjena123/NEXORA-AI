@@ -7,11 +7,17 @@ import ai.nexora.ai.provider.AIProvider.StreamEvent;
 import ai.nexora.ai.router.ModelRouter;
 import ai.nexora.ai.router.ModelRouter.RoutingCriteria;
 import ai.nexora.dto.ApiDtos.ArenaRequest;
+import ai.nexora.entity.Conversation;
 import ai.nexora.entity.UsageLog;
 import ai.nexora.exception.GlobalExceptionHandler.ApiException;
 import ai.nexora.security.AuthenticatedUser;
+import ai.nexora.service.ConversationPersistenceService;
 import ai.nexora.service.QuotaService;
+import jakarta.annotation.PreDestroy;
 import jakarta.validation.Valid;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -24,22 +30,42 @@ import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Multi-agent Arena controller containing zero provider-specific logic.
- * Supports true concurrent token-by-token SSE streaming with client-disconnect cancellation.
+ * Supports true concurrent token-by-token SSE streaming with client-disconnect cancellation,
+ * synchronous quota/validation checks before opening SSE, and full MySQL turn persistence.
  */
 @RestController
 @RequestMapping("/api/v1/arena")
 public class ArenaController {
 
+    private static final Logger log = LoggerFactory.getLogger(ArenaController.class);
+
     private final ModelRouter modelRouter;
     private final QuotaService quotaService;
+    private final ConversationPersistenceService persistenceService;
     private final ExecutorService streamExecutor = Executors.newVirtualThreadPerTaskExecutor();
 
-    public ArenaController(ModelRouter modelRouter, QuotaService quotaService) {
+    @Autowired
+    public ArenaController(
+            ModelRouter modelRouter,
+            QuotaService quotaService,
+            ConversationPersistenceService persistenceService) {
         this.modelRouter = modelRouter;
         this.quotaService = quotaService;
+        this.persistenceService = persistenceService;
+    }
+
+    /** Backward-compatible constructor for isolated unit tests. */
+    public ArenaController(ModelRouter modelRouter, QuotaService quotaService) {
+        this(modelRouter, quotaService, null);
+    }
+
+    @PreDestroy
+    public void shutdown() {
+        streamExecutor.shutdownNow();
     }
 
     @PostMapping("/ask")
@@ -48,6 +74,7 @@ public class ArenaController {
             @AuthenticationPrincipal AuthenticatedUser principal) {
         requirePrincipal(principal);
 
+        String userId = principal.userId();
         String prompt = req.prompt().trim();
         String task = (req.taskCategory() == null || req.taskCategory().isBlank()) ? "general" : req.taskCategory().trim();
         boolean fallback = Boolean.TRUE.equals(req.fallbackEnabled());
@@ -56,26 +83,42 @@ public class ArenaController {
             throw new ApiException(HttpStatus.BAD_REQUEST, "No configured AI models are available for this request.");
         }
 
-        int dailyUsed = quotaService.consumeQuota(principal.userId(), targets.size());
-        int dailyLimit = quotaService.resolveDailyLimit(principal.userId());
+        int dailyUsed = quotaService.consumeQuota(userId, targets.size());
+        int dailyLimit = quotaService.resolveDailyLimit(userId);
+
+        ConversationPersistenceService.PersistedTurn turn = persistenceService == null
+                ? null
+                : persistenceService.startOrReuseTurn(
+                        userId, req.conversationId(), prompt, task, Conversation.Mode.ARENA, null, req.idempotencyKey());
 
         List<CompletableFuture<AIProvider.ProviderResponse>> futures =
                 modelRouter.dispatchByModelIds(targets, prompt, null, 65, fallback, CancellationToken.none());
-        List<Map<String, Object>> responses = futures.stream()
+        List<AIProvider.ProviderResponse> rawResponses = futures.stream()
                 .map(CompletableFuture::join)
-                .peek(r -> logResponse(principal.userId(), UsageLog.RequestType.ARENA, r))
+                .peek(r -> logResponse(userId, UsageLog.RequestType.ARENA, r))
+                .toList();
+
+        if (persistenceService != null && turn != null) {
+            safePersistResponses(userId, turn.messageId(), 1, rawResponses);
+        }
+
+        List<Map<String, Object>> responses = rawResponses.stream()
                 .map(this::toFrontendResponse)
                 .toList();
 
         boolean partialFailure = responses.stream().anyMatch(r -> !"SUCCESS".equals(r.get("status")));
-        return ResponseEntity.ok(Map.of(
-                "taskCategory", task,
-                "routedModels", targets,
-                "responses", responses,
-                "partialFailure", partialFailure,
-                "dailyUsed", dailyUsed,
-                "dailyLimit", dailyLimit
-        ));
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("taskCategory", task);
+        body.put("routedModels", targets);
+        body.put("responses", responses);
+        body.put("partialFailure", partialFailure);
+        body.put("dailyUsed", dailyUsed);
+        body.put("dailyLimit", dailyLimit);
+        if (turn != null) {
+            body.put("conversationId", turn.conversationId());
+            body.put("messageId", turn.messageId());
+        }
+        return ResponseEntity.ok(body);
     }
 
     @PostMapping(path = "/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
@@ -84,38 +127,56 @@ public class ArenaController {
             @AuthenticationPrincipal AuthenticatedUser principal) {
         requirePrincipal(principal);
 
-        SseEmitter emitter = new SseEmitter(120_000L);
-        CancellationToken cancellation = new CancellationToken();
-        // Cancel ALL upstream provider HTTP sockets when the client disconnects or SSE times out
-        emitter.onCompletion(cancellation::cancel);
-        emitter.onTimeout(cancellation::cancel);
-        emitter.onError(ignored -> cancellation.cancel());
-
         String userId = principal.userId();
         String prompt = req.prompt().trim();
         String task = (req.taskCategory() == null || req.taskCategory().isBlank()) ? "general" : req.taskCategory().trim();
         boolean requireVision = Boolean.TRUE.equals(req.requireVision());
         boolean enableFallback = req.fallbackEnabled() == null || Boolean.TRUE.equals(req.fallbackEnabled());
 
+        // Validate models, quota, and conversation ownership SYNCHRONOUSLY before opening the SSE stream
+        // so clients receive real HTTP 400 / 404 / 429 ProblemDetail responses.
+        List<String> targets = resolveTargets(req, task);
+        if (targets.isEmpty()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "No configured AI models are available for this request.");
+        }
+        int dailyUsed = quotaService.consumeQuota(userId, targets.size());
+        int dailyLimit = quotaService.resolveDailyLimit(userId);
+        ConversationPersistenceService.PersistedTurn turn = persistenceService == null
+                ? null
+                : persistenceService.startOrReuseTurn(
+                        userId, req.conversationId(), prompt, task, Conversation.Mode.ARENA, null, req.idempotencyKey());
+
+        SseEmitter emitter = new SseEmitter(120_000L);
+        CancellationToken cancellation = new CancellationToken();
+        AtomicBoolean emitterClosed = new AtomicBoolean(false);
+
+        emitter.onCompletion(() -> {
+            emitterClosed.set(true);
+            cancellation.cancel();
+        });
+        emitter.onTimeout(() -> {
+            emitterClosed.set(true);
+            cancellation.cancel();
+        });
+        emitter.onError(ignored -> {
+            emitterClosed.set(true);
+            cancellation.cancel();
+        });
+
         streamExecutor.submit(() -> {
             try {
-                List<String> targets = resolveTargets(req, task);
-                if (targets.isEmpty()) {
-                    sendSafe(emitter, Map.of("type", "error", "error", "No configured AI models are available."));
-                    emitter.complete();
-                    return;
+                Map<String, Object> metaPayload = new LinkedHashMap<>();
+                metaPayload.put("type", "meta");
+                metaPayload.put("taskCategory", task);
+                metaPayload.put("routedModels", targets);
+                metaPayload.put("maxAgents", modelRouter.getMaxAgents());
+                metaPayload.put("dailyUsed", dailyUsed);
+                metaPayload.put("dailyLimit", dailyLimit);
+                if (turn != null) {
+                    metaPayload.put("conversationId", turn.conversationId());
+                    metaPayload.put("messageId", turn.messageId());
                 }
-
-                int dailyUsed = quotaService.consumeQuota(userId, targets.size());
-                int dailyLimit = quotaService.resolveDailyLimit(userId);
-                sendSafe(emitter, Map.of(
-                        "type", "meta",
-                        "taskCategory", task,
-                        "routedModels", targets,
-                        "maxAgents", modelRouter.getMaxAgents(),
-                        "dailyUsed", dailyUsed,
-                        "dailyLimit", dailyLimit
-                ));
+                sendSafe(emitter, emitterClosed, metaPayload);
 
                 ProviderRequest template = new ProviderRequest(
                         "", prompt, null, 65, null, null, requireVision, cancellation);
@@ -123,26 +184,26 @@ public class ArenaController {
                 List<CompletableFuture<AIProvider.ProviderResponse>> streamTasks =
                         modelRouter.streamByModelIds(targets, template, enableFallback, event -> {
                             switch (event) {
-                                case StreamEvent.Start s -> sendSafe(emitter, Map.of(
+                                case StreamEvent.Start s -> sendSafe(emitter, emitterClosed, Map.of(
                                         "type", "model.start",
                                         "modelId", s.modelCode(),
                                         "provider", s.providerKey(),
                                         "modelDisplayName", s.modelDisplayName()
                                 ));
-                                case StreamEvent.Delta d -> sendSafe(emitter, Map.of(
+                                case StreamEvent.Delta d -> sendSafe(emitter, emitterClosed, Map.of(
                                         "type", "model.delta",
                                         "modelId", d.modelCode(),
                                         "provider", d.providerKey(),
                                         "chunk", d.chunk()
                                 ));
-                                case StreamEvent.Usage u -> sendSafe(emitter, Map.of(
+                                case StreamEvent.Usage u -> sendSafe(emitter, emitterClosed, Map.of(
                                         "type", "model.usage",
                                         "modelId", u.modelCode(),
                                         "provider", u.providerKey(),
                                         "inputTokens", u.usage().inputTokens() == null ? 0 : u.usage().inputTokens(),
                                         "outputTokens", u.usage().outputTokens() == null ? 0 : u.usage().outputTokens()
                                 ));
-                                case StreamEvent.Done done -> sendSafe(emitter, Map.of(
+                                case StreamEvent.Done done -> sendSafe(emitter, emitterClosed, Map.of(
                                         "type", "model.done",
                                         "response", toFrontendResponse(done.response())
                                 ));
@@ -157,39 +218,60 @@ public class ArenaController {
                                     if (err.partialText() != null && !err.partialText().isEmpty()) {
                                         errPayload.put("partialText", err.partialText());
                                     }
-                                    sendSafe(emitter, errPayload);
+                                    sendSafe(emitter, emitterClosed, errPayload);
                                 }
                             }
                         });
 
-                List<Map<String, Object>> completed = streamTasks.stream()
+                List<AIProvider.ProviderResponse> rawCompleted = streamTasks.stream()
                         .map(CompletableFuture::join)
                         .peek(r -> logResponse(userId, UsageLog.RequestType.ARENA, r))
+                        .toList();
+
+                // Always persist final round outcomes (including PARTIAL, CANCELLED, and TIMEOUT)
+                if (persistenceService != null && turn != null) {
+                    safePersistResponses(userId, turn.messageId(), 1, rawCompleted);
+                }
+
+                List<Map<String, Object>> completed = rawCompleted.stream()
                         .map(this::toFrontendResponse)
                         .toList();
 
                 boolean partialFailure = completed.stream().anyMatch(r -> !"SUCCESS".equals(r.get("status")));
-                sendSafe(emitter, Map.of(
+                Map<String, Object> resultPayload = new LinkedHashMap<>();
+                resultPayload.put("taskCategory", task);
+                resultPayload.put("routedModels", targets);
+                resultPayload.put("responses", completed);
+                resultPayload.put("partialFailure", partialFailure);
+                resultPayload.put("dailyUsed", dailyUsed);
+                resultPayload.put("dailyLimit", dailyLimit);
+                if (turn != null) {
+                    resultPayload.put("conversationId", turn.conversationId());
+                    resultPayload.put("messageId", turn.messageId());
+                }
+                sendSafe(emitter, emitterClosed, Map.of(
                         "type", "complete",
-                        "result", Map.of(
-                                "taskCategory", task,
-                                "routedModels", targets,
-                                "responses", completed,
-                                "partialFailure", partialFailure,
-                                "dailyUsed", dailyUsed,
-                                "dailyLimit", dailyLimit
-                        )
+                        "result", resultPayload
                 ));
-                emitter.complete();
+                completeSafe(emitter, emitterClosed);
             } catch (ApiException ex) {
-                sendSafe(emitter, Map.of("type", "error", "error", ex.getMessage()));
-                emitter.complete();
+                sendSafe(emitter, emitterClosed, Map.of("type", "error", "error", ex.getMessage()));
+                completeSafe(emitter, emitterClosed);
             } catch (Exception ex) {
-                sendSafe(emitter, Map.of("type", "error", "error", "Unable to stream Arena responses."));
-                emitter.complete();
+                sendSafe(emitter, emitterClosed, Map.of("type", "error", "error", "Unable to stream Arena responses."));
+                completeSafe(emitter, emitterClosed);
             }
         });
         return emitter;
+    }
+
+    private void safePersistResponses(
+            String userId, String messageId, int round, List<AIProvider.ProviderResponse> responses) {
+        try {
+            persistenceService.persistModelResponses(userId, messageId, round, responses);
+        } catch (Exception ex) {
+            log.warn("Failed to persist Arena responses for messageId={}: {}", messageId, ex.getMessage());
+        }
     }
 
     private List<String> resolveTargets(ArenaRequest req, String task) {
@@ -230,11 +312,25 @@ public class ArenaController {
         }
     }
 
-    private synchronized void sendSafe(SseEmitter emitter, Object payload) {
+    private synchronized void sendSafe(SseEmitter emitter, AtomicBoolean emitterClosed, Object payload) {
+        if (emitterClosed.get()) {
+            return;
+        }
         try {
             emitter.send(SseEmitter.event().data(payload));
-        } catch (IOException ignored) {
-            // Client disconnected; onCompletion/onError triggers upstream CancellationToken
+        } catch (IOException | IllegalStateException ignored) {
+            emitterClosed.set(true);
+        }
+    }
+
+    private synchronized void completeSafe(SseEmitter emitter, AtomicBoolean emitterClosed) {
+        if (!emitterClosed.compareAndSet(false, true)) {
+            return;
+        }
+        try {
+            emitter.complete();
+        } catch (IllegalStateException ignored) {
+            // Emitter already completed or timed out concurrently
         }
     }
 

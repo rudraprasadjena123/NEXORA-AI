@@ -136,13 +136,35 @@ public class ResearchService {
         sb.append("Cite sources using [Source N] and URLs when referencing facts.\n\n");
         for (int i = 0; i < hits.size(); i++) {
             SearchHit h = hits.get(i);
+            String safeUrl = escapeXmlAttr(h.url());
+            String safeTitle = neutralizeDelimiterTags(h.title());
+            String safeSnippet = neutralizeDelimiterTags(h.snippet());
             sb.append("<untrusted_web_source index=\"").append(i + 1).append("\" url=\"")
-                    .append(h.url()).append("\" retrieved_at=\"").append(h.retrievedAt()).append("\">\n")
-                    .append("Title: ").append(h.title()).append("\n")
-                    .append(h.snippet()).append("\n")
+                    .append(safeUrl).append("\" retrieved_at=\"").append(h.retrievedAt()).append("\">\n")
+                    .append("Title: ").append(safeTitle).append("\n")
+                    .append(safeSnippet).append("\n")
                     .append("</untrusted_web_source>\n\n");
         }
         return sb.toString();
+    }
+
+    private String neutralizeDelimiterTags(String input) {
+        if (input == null) {
+            return "";
+        }
+        return input.replaceAll("(?i)<\\s*/?\\s*untrusted_web_source[^>]*>", "[removed-tag]");
+    }
+
+    private String escapeXmlAttr(String input) {
+        if (input == null) {
+            return "";
+        }
+        return input
+                .replace("&", "&amp;")
+                .replace("\"", "&quot;")
+                .replace("'", "&apos;")
+                .replace("<", "&lt;")
+                .replace(">", "&gt;");
     }
 
     private String canonicalize(URI uri) {

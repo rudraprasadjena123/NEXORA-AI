@@ -5,6 +5,7 @@ import {
   Check,
   CheckCircle2,
   Copy,
+  Globe,
   Loader2,
   RefreshCw,
   Scale,
@@ -12,7 +13,8 @@ import {
   Square,
   XCircle,
 } from 'lucide-react';
-import { apiFetch } from '../lib/apiClient';
+import { apiFetch, extractApiErrorMessage, isRemoteBackendConfigured } from '../lib/apiClient';
+import { nexoraApi, type ResearchHitDto } from '../lib/nexoraApi';
 import { FormattedResponse } from './FormattedResponse';
 
 type TaskCategory =
@@ -63,11 +65,18 @@ interface ArenaAskResult {
   partialFailure: boolean;
   dailyUsed: number;
   dailyLimit: number;
+  conversationId?: string;
+  messageId?: string;
 }
 
 interface ArenaViewProps {
   defaultTaskCategory?: TaskCategory;
-  onResultReady?: (question: string, responses: ProviderResponse[]) => void;
+  userId?: string | null;
+  onResultReady?: (
+    question: string,
+    responses: ProviderResponse[],
+    meta?: { conversationId?: string; messageId?: string; dailyUsed?: number; dailyLimit?: number }
+  ) => void;
   onOpenComparison?: () => void;
 }
 
@@ -105,6 +114,8 @@ type StreamEvent =
       routedModels: string[];
       dailyUsed: number;
       dailyLimit: number;
+      conversationId?: string;
+      messageId?: string;
     }
   | {
       type: 'model.start';
@@ -122,6 +133,14 @@ type StreamEvent =
       response: ProviderResponse;
     }
   | {
+      type: 'model.error';
+      modelId: string;
+      provider: string;
+      errorCode?: string;
+      errorMessage?: string;
+      partialText?: string;
+    }
+  | {
       type: 'complete';
       result: ArenaAskResult;
     }
@@ -131,7 +150,7 @@ type StreamEvent =
       error: string;
     };
 
-export function ArenaView({ defaultTaskCategory = 'general', onResultReady, onOpenComparison }: ArenaViewProps) {
+export function ArenaView({ defaultTaskCategory = 'general', userId, onResultReady, onOpenComparison }: ArenaViewProps) {
   const [providers, setProviders] = useState<ProviderHealth[]>([]);
   const [loadingProviders, setLoadingProviders] = useState(true);
   const [providerError, setProviderError] = useState<string | null>(null);
@@ -156,8 +175,17 @@ export function ArenaView({ defaultTaskCategory = 'general', onResultReady, onOp
   const [copiedModel, setCopiedModel] = useState<string | null>(null);
   const [retryingFailed, setRetryingFailed] = useState(false);
   const [ttftMs, setTtftMs] = useState<Record<string, number>>({});
+  const [researchQuery, setResearchQuery] = useState('');
+  const [researchLoading, setResearchLoading] = useState(false);
+  const [researchError, setResearchError] = useState<string | null>(null);
+  const [researchHits, setResearchHits] = useState<ResearchHitDto[]>([]);
+  const [researchProvider, setResearchProvider] = useState<string | null>(null);
+  const [researchSavedSources, setResearchSavedSources] = useState<
+    { id?: string; sourceTitle?: string; sourceUrl?: string; searchProvider?: string }[]
+  >([]);
   const streamAbortRef = useRef<AbortController | null>(null);
   const rafRef = useRef<number | null>(null);
+  const remoteMode = isRemoteBackendConfigured();
 
   useEffect(() => {
     setTaskCategory(defaultTaskCategory);
@@ -270,8 +298,7 @@ export function ArenaView({ defaultTaskCategory = 'general', onResultReady, onOp
     });
     const parsed = await safeReadJson(res);
     if (!res.ok) {
-      const serverErr = parsed.data && typeof parsed.data.error === 'string' ? parsed.data.error : null;
-      setAskError(serverErr || `Arena request failed (HTTP ${res.status}).`);
+      setAskError(extractApiErrorMessage(parsed.data, `Arena request failed (HTTP ${res.status}).`));
       return;
     }
     if (!parsed.ok || !parsed.data || !Array.isArray(parsed.data.responses)) {
@@ -281,7 +308,12 @@ export function ArenaView({ defaultTaskCategory = 'general', onResultReady, onOp
     const typed = parsed.data as unknown as ArenaAskResult;
     setResult(typed);
     setUsage({ used: typed.dailyUsed, limit: typed.dailyLimit });
-    onResultReady?.(trimmed, typed.responses);
+    onResultReady?.(trimmed, typed.responses, {
+      conversationId: typed.conversationId,
+      messageId: typed.messageId,
+      dailyUsed: typed.dailyUsed,
+      dailyLimit: typed.dailyLimit,
+    });
   };
 
   const handleAsk = async (e: FormEvent) => {
@@ -310,8 +342,16 @@ export function ArenaView({ defaultTaskCategory = 'general', onResultReady, onOp
     const requestStartMs = performance.now();
     const firstTokenRecorded = new Set<string>();
     let receivedAnyEvent = false;
+    const finishedModels = new Set<string>();
     let workingResponses: ProviderResponse[] = [];
-    let currentMeta: { taskCategory: TaskCategory; routedModels: string[]; dailyUsed: number; dailyLimit: number } = {
+    let currentMeta: {
+      taskCategory: TaskCategory;
+      routedModels: string[];
+      dailyUsed: number;
+      dailyLimit: number;
+      conversationId?: string;
+      messageId?: string;
+    } = {
       taskCategory,
       routedModels: [],
       dailyUsed: usage.used,
@@ -364,14 +404,17 @@ export function ArenaView({ defaultTaskCategory = 'general', onResultReady, onOp
 
       const contentType = res.headers.get('content-type') || '';
       if (!res.ok || !res.body || !contentType.includes('text/event-stream')) {
-        if (!res.ok && res.status === 400) {
+        if (!res.ok && res.status >= 400 && res.status < 500) {
           const errBody = await res.json().catch(() => null);
-          setAskError(errBody?.error || 'Invalid request.');
-          return;
-        }
-        if (!res.ok && res.status === 429) {
-          const errBody = await res.json().catch(() => null);
-          setAskError(errBody?.error || 'Rate limit or daily quota reached.');
+          const fallback =
+            res.status === 401
+              ? 'Authentication required. Please sign in and retry.'
+              : res.status === 403
+              ? 'You do not have permission to run this Arena request.'
+              : res.status === 429
+              ? 'Rate limit or daily quota reached.'
+              : `Arena request failed (HTTP ${res.status}).`;
+          setAskError(extractApiErrorMessage(errBody, fallback));
           return;
         }
         await runNonStreamingFallback(trimmed);
@@ -417,6 +460,8 @@ export function ArenaView({ defaultTaskCategory = 'general', onResultReady, onOp
               routedModels: evt.routedModels,
               dailyUsed: evt.dailyUsed,
               dailyLimit: evt.dailyLimit,
+              conversationId: evt.conversationId,
+              messageId: evt.messageId,
             };
             setUsage({ used: evt.dailyUsed, limit: evt.dailyLimit });
             flushWorkingResult();
@@ -448,6 +493,7 @@ export function ArenaView({ defaultTaskCategory = 'general', onResultReady, onOp
             );
             scheduleWorkingResult();
           } else if (evt.type === 'model.done') {
+            finishedModels.add(evt.response.modelId);
             const idx = workingResponses.findIndex((r) => r.modelId === evt.response.modelId);
             if (idx >= 0) {
               workingResponses = workingResponses.map((r) =>
@@ -462,6 +508,31 @@ export function ArenaView({ defaultTaskCategory = 'general', onResultReady, onOp
               return next;
             });
             flushWorkingResult();
+          } else if (evt.type === 'model.error') {
+            finishedModels.add(evt.modelId);
+            const hasPartial = Boolean(evt.partialText && evt.partialText.length > 0);
+            const errorResp: ProviderResponse = {
+              modelId: evt.modelId,
+              provider: evt.provider,
+              modelDisplayName:
+                workingResponses.find((r) => r.modelId === evt.modelId)?.modelDisplayName ?? evt.modelId,
+              status: hasPartial ? 'PARTIAL' : 'ERROR',
+              text: evt.partialText ?? workingResponses.find((r) => r.modelId === evt.modelId)?.text,
+              errorCode: evt.errorCode,
+              errorMessage: evt.errorMessage || 'Streaming error from provider.',
+              latencyMs: Math.max(0, Math.round(performance.now() - requestStartMs)),
+            };
+            const idx = workingResponses.findIndex((r) => r.modelId === evt.modelId);
+            workingResponses =
+              idx >= 0
+                ? workingResponses.map((r) => (r.modelId === evt.modelId ? errorResp : r))
+                : [...workingResponses, errorResp];
+            setStreamingModels((prev) => {
+              const next = { ...prev };
+              delete next[evt.modelId];
+              return next;
+            });
+            flushWorkingResult();
           } else if (evt.type === 'complete') {
             if (rafRef.current !== null) {
               cancelAnimationFrame(rafRef.current);
@@ -471,7 +542,12 @@ export function ArenaView({ defaultTaskCategory = 'general', onResultReady, onOp
             setResult(evt.result);
             setUsage({ used: evt.result.dailyUsed, limit: evt.result.dailyLimit });
             setStreamingModels({});
-            onResultReady?.(trimmed, evt.result.responses);
+            onResultReady?.(trimmed, evt.result.responses, {
+              conversationId: evt.result.conversationId ?? currentMeta.conversationId,
+              messageId: evt.result.messageId ?? currentMeta.messageId,
+              dailyUsed: evt.result.dailyUsed,
+              dailyLimit: evt.result.dailyLimit,
+            });
           }
         }
       }
@@ -483,8 +559,23 @@ export function ArenaView({ defaultTaskCategory = 'general', onResultReady, onOp
       const isAbort = err instanceof Error && err.name === 'AbortError';
       if (isAbort) {
         if (workingResponses.length > 0) {
+          workingResponses = workingResponses.map((r) => {
+            if (finishedModels.has(r.modelId)) return r;
+            const hasText = Boolean(r.text && r.text.trim().length > 0);
+            return {
+              ...r,
+              status: hasText ? 'PARTIAL' : 'CANCELLED',
+              errorMessage: hasText ? 'Stopped by user; partial text preserved.' : 'Cancelled by user.',
+              latencyMs: Math.max(r.latencyMs, Math.round(performance.now() - requestStartMs)),
+            };
+          });
           flushWorkingResult();
-          onResultReady?.(trimmed, workingResponses);
+          onResultReady?.(trimmed, workingResponses, {
+            conversationId: currentMeta.conversationId,
+            messageId: currentMeta.messageId,
+            dailyUsed: currentMeta.dailyUsed,
+            dailyLimit: currentMeta.dailyLimit,
+          });
         }
       } else if (!receivedAnyEvent) {
         try {
@@ -1008,6 +1099,127 @@ export function ArenaView({ defaultTaskCategory = 'general', onResultReady, onOp
             })}
           </div>
         </section>
+      )}
+
+      {/* Optional Web Research & Citations (Spring Boot production backend) */}
+      {remoteMode && (
+        <details
+          className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 p-4 space-y-3"
+          onToggle={(e) => {
+            if ((e.currentTarget as HTMLDetailsElement).open && userId && researchSavedSources.length === 0) {
+              void nexoraApi
+                .listResearchSources(10)
+                .then((items) => {
+                  if (Array.isArray(items)) {
+                    setResearchSavedSources(
+                      items as { id?: string; sourceTitle?: string; sourceUrl?: string; searchProvider?: string }[]
+                    );
+                  }
+                })
+                .catch(() => {
+                  // Ignore non-critical history prefetch failure
+                });
+            }
+          }}
+        >
+          <summary className="cursor-pointer flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-slate-100 select-none">
+            <Globe className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+            Web Research & Citations
+          </summary>
+          <div className="pt-3 space-y-3 border-t border-slate-200 dark:border-slate-800">
+            <div className="flex flex-col sm:flex-row gap-2">
+              <input
+                type="text"
+                value={researchQuery}
+                onChange={(e) => setResearchQuery(e.target.value)}
+                placeholder="Search web sources to verify claims (requires Tavily or Brave server key)..."
+                className="flex-1 h-9 px-3 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100"
+              />
+              <button
+                type="button"
+                disabled={researchLoading || !researchQuery.trim() || !userId}
+                onClick={async () => {
+                  setResearchError(null);
+                  setResearchLoading(true);
+                  try {
+                    const data = await nexoraApi.searchResearch({
+                      query: researchQuery.trim(),
+                      conversationId: result?.conversationId,
+                      maxResults: 5,
+                    });
+                    setResearchHits(data.sources ?? []);
+                    setResearchProvider(data.providerUsed);
+                    setUsage({ used: data.dailyUsed, limit: data.dailyLimit });
+                    if (data.untrustedContextBlock) {
+                      setPrompt((prev) =>
+                        prev.trim()
+                          ? `${prev.trim()}\n\nReference these sources:\n${data.sources.map((s, i) => `[Source ${i + 1}] ${s.title} — ${s.url}`).join('\n')}`
+                          : `Using the following sources, answer: ${researchQuery.trim()}\n\n${data.sources.map((s, i) => `[Source ${i + 1}] ${s.title} — ${s.url}`).join('\n')}`
+                      );
+                    }
+                  } catch (err) {
+                    setResearchError(err instanceof Error ? err.message : 'Research search failed.');
+                  } finally {
+                    setResearchLoading(false);
+                  }
+                }}
+                className="inline-flex items-center justify-center gap-1.5 px-4 h-9 text-xs font-medium rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white cursor-pointer shrink-0"
+              >
+                {researchLoading && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                Search Sources
+              </button>
+            </div>
+            {!userId && (
+              <p className="text-[11px] text-amber-700 dark:text-amber-400">
+                Sign in to run authenticated web research searches.
+              </p>
+            )}
+            {researchError && (
+              <p className="text-xs text-red-600 dark:text-red-400">{researchError}</p>
+            )}
+            {researchHits.length > 0 && (
+              <div className="space-y-2">
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Returned {researchHits.length} source{researchHits.length === 1 ? '' : 's'} via {researchProvider}.
+                </p>
+                <ul className="divide-y divide-slate-200 dark:divide-slate-800 rounded-md border border-slate-200 dark:border-slate-800">
+                  {researchHits.map((hit, i) => (
+                    <li key={hit.url} className="p-3 text-xs space-y-1">
+                      <a
+                        href={hit.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="font-medium text-indigo-600 dark:text-indigo-400 hover:underline"
+                      >
+                        [Source {i + 1}] {hit.title || hit.url}
+                      </a>
+                      <p className="text-slate-600 dark:text-slate-300 leading-relaxed">{hit.snippet}</p>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {researchHits.length === 0 && researchSavedSources.length > 0 && (
+              <div className="space-y-1.5">
+                <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Recent Saved Sources</p>
+                <ul className="space-y-1 text-xs">
+                  {researchSavedSources.map((s, idx) => (
+                    <li key={s.id ?? idx} className="truncate">
+                      <a
+                        href={s.sourceUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-indigo-600 dark:text-indigo-400 hover:underline"
+                      >
+                        {s.sourceTitle || s.sourceUrl}
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
+        </details>
       )}
 
       {/* Provider Availability Table */}

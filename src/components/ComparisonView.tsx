@@ -59,8 +59,10 @@ interface ComparisonViewProps {
   responses: ProviderResponse[];
   evaluation: JudgeEvaluationResult | null;
   debate: DebateRunResult | null;
-  onSetEvaluation: (ev: JudgeEvaluationResult) => void;
-  onSetDebate: (db: DebateRunResult) => void;
+  conversationId?: string | null;
+  messageId?: string | null;
+  onSetEvaluation: (ev: JudgeEvaluationResult, meta?: { conversationId?: string; messageId?: string }) => void;
+  onSetDebate: (db: DebateRunResult, meta?: { conversationId?: string; messageId?: string }) => void;
   onGoToArena: () => void;
 }
 
@@ -75,6 +77,8 @@ export function ComparisonView({
   responses,
   evaluation,
   debate,
+  conversationId,
+  messageId,
   onSetEvaluation,
   onSetDebate,
   onGoToArena,
@@ -116,12 +120,21 @@ export function ComparisonView({
     setError(null);
     setRunningJudge(true);
     try {
-      const data = await nexoraApi.evaluateJudge<{ evaluation: JudgeEvaluationResult }>({
+      const data = await nexoraApi.evaluateJudge<{
+        evaluation: JudgeEvaluationResult;
+        conversationId?: string;
+        messageId?: string;
+      }>({
         question,
         responses: successfulResponses,
         judgeModelId,
+        conversationId: conversationId ?? undefined,
+        messageId: messageId ?? undefined,
       });
-      onSetEvaluation(data.evaluation);
+      onSetEvaluation(data.evaluation, {
+        conversationId: data.conversationId,
+        messageId: data.messageId,
+      });
     } catch (err) {
       setError(
         err instanceof ApiError ? err.message : 'Network error while calling /api/v1/evaluations/judge.'
@@ -135,12 +148,19 @@ export function ComparisonView({
     setError(null);
     setRunningDebate(true);
     try {
-      const data = await nexoraApi.runDebate<DebateRunResult>({
+      const data = await nexoraApi.runDebate<
+        DebateRunResult & { conversationId?: string; messageId?: string }
+      >({
         question,
         initialResponses: successfulResponses.slice(0, 2),
         judgeModelId,
+        conversationId: conversationId ?? undefined,
+        messageId: messageId ?? undefined,
       });
-      onSetDebate(data);
+      onSetDebate(data, {
+        conversationId: data.conversationId,
+        messageId: data.messageId,
+      });
     } catch (err) {
       setError(
         err instanceof ApiError ? err.message : 'Network error while calling /api/v1/debate/run.'

@@ -3,14 +3,20 @@ package ai.nexora.controller;
 import ai.nexora.ai.judge.AiJudgeEngine;
 import ai.nexora.ai.provider.AIProvider;
 import ai.nexora.ai.router.ModelRouter;
+import ai.nexora.entity.Conversation;
+import ai.nexora.entity.ResponseEvaluation;
 import ai.nexora.entity.UsageLog;
 import ai.nexora.exception.GlobalExceptionHandler.ApiException;
 import ai.nexora.security.AuthenticatedUser;
+import ai.nexora.service.ConversationPersistenceService;
 import ai.nexora.service.QuotaService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.Size;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -20,26 +26,40 @@ import java.util.*;
 
 /**
  * Independent AI Judge and bounded 1-round Debate controller.
- * Enforces strict authentication, quota accounting, and structured JSON evaluation parsing.
+ * Enforces strict authentication, quota accounting, structured JSON evaluation parsing,
+ * and owner-scoped persistence of evaluations, disagreements, and debate rebuttals.
  */
 @RestController
 @RequestMapping("/api/v1")
 public class EvaluationController {
 
+    private static final Logger log = LoggerFactory.getLogger(EvaluationController.class);
     private static final String DEFAULT_JUDGE_MODEL = "gemini-3.5-flash-lite";
     private static final int MAX_DEBATERS = 2;
 
     private final ModelRouter modelRouter;
     private final AiJudgeEngine judgeEngine;
     private final QuotaService quotaService;
+    private final ConversationPersistenceService persistenceService;
 
+    @Autowired
+    public EvaluationController(
+            ModelRouter modelRouter,
+            AiJudgeEngine judgeEngine,
+            QuotaService quotaService,
+            ConversationPersistenceService persistenceService) {
+        this.modelRouter = modelRouter;
+        this.judgeEngine = judgeEngine;
+        this.quotaService = quotaService;
+        this.persistenceService = persistenceService;
+    }
+
+    /** Backward-compatible constructor for isolated unit tests. */
     public EvaluationController(
             ModelRouter modelRouter,
             AiJudgeEngine judgeEngine,
             QuotaService quotaService) {
-        this.modelRouter = modelRouter;
-        this.judgeEngine = judgeEngine;
-        this.quotaService = quotaService;
+        this(modelRouter, judgeEngine, quotaService, null);
     }
 
     public record ResponseItem(String modelId, String provider, String modelDisplayName, String status, String text) {}
@@ -47,14 +67,26 @@ public class EvaluationController {
     public record JudgeRequest(
             @NotBlank @Size(max = 8000) String question,
             @NotEmpty List<ResponseItem> responses,
-            String judgeModelId
-    ) {}
+            String judgeModelId,
+            @Size(max = 36) String conversationId,
+            @Size(max = 36) String messageId
+    ) {
+        public JudgeRequest(String question, List<ResponseItem> responses, String judgeModelId) {
+            this(question, responses, judgeModelId, null, null);
+        }
+    }
 
     public record DebateRequest(
             @NotBlank @Size(max = 8000) String question,
             @NotEmpty List<ResponseItem> initialResponses,
-            String judgeModelId
-    ) {}
+            String judgeModelId,
+            @Size(max = 36) String conversationId,
+            @Size(max = 36) String messageId
+    ) {
+        public DebateRequest(String question, List<ResponseItem> initialResponses, String judgeModelId) {
+            this(question, initialResponses, judgeModelId, null, null);
+        }
+    }
 
     @PostMapping("/evaluations/judge")
     public ResponseEntity<Map<String, Object>> evaluate(
@@ -70,6 +102,15 @@ public class EvaluationController {
         String judgeModel = resolveJudgeModel(req.judgeModelId());
         AIProvider judgeProvider = resolveConfiguredProvider(judgeModel, "Selected judge model is not configured.");
 
+        ConversationPersistenceService.PersistedTurn turn = persistenceService == null
+                ? null
+                : persistenceService.resolveTurnForEvaluation(
+                        principal.userId(),
+                        req.conversationId(),
+                        req.messageId(),
+                        req.question().trim(),
+                        Conversation.Mode.COMPARISON);
+
         int dailyUsed = quotaService.consumeQuota(principal.userId(), 1);
         int dailyLimit = quotaService.resolveDailyLimit(principal.userId());
 
@@ -80,11 +121,29 @@ public class EvaluationController {
         logOutcome(principal.userId(), judgeProvider.providerKey(), judgeModel, UsageLog.RequestType.JUDGE, verdict);
 
         AiJudgeEngine.JudgeEvaluationResult parsed = parseVerdictOrThrow(judgeModel, verdict, "JUDGE");
-        return ResponseEntity.ok(Map.of(
-                "evaluation", parsed,
-                "dailyUsed", dailyUsed,
-                "dailyLimit", dailyLimit
-        ));
+
+        String evaluationId = null;
+        if (persistenceService != null && turn != null) {
+            evaluationId = safePersistEvaluation(
+                    principal.userId(),
+                    turn.messageId(),
+                    judgeModel,
+                    ResponseEvaluation.EvaluationType.JUDGE,
+                    parsed);
+        }
+
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("evaluation", parsed);
+        body.put("dailyUsed", dailyUsed);
+        body.put("dailyLimit", dailyLimit);
+        if (turn != null) {
+            body.put("conversationId", turn.conversationId());
+            body.put("messageId", turn.messageId());
+        }
+        if (evaluationId != null) {
+            body.put("evaluationId", evaluationId);
+        }
+        return ResponseEntity.ok(body);
     }
 
     @PostMapping("/debate/run")
@@ -100,6 +159,15 @@ public class EvaluationController {
 
         String judgeModel = resolveJudgeModel(req.judgeModelId());
         AIProvider judgeProvider = resolveConfiguredProvider(judgeModel, "Selected judge model is not configured.");
+
+        ConversationPersistenceService.PersistedTurn turn = persistenceService == null
+                ? null
+                : persistenceService.resolveTurnForEvaluation(
+                        principal.userId(),
+                        req.conversationId(),
+                        req.messageId(),
+                        req.question().trim(),
+                        Conversation.Mode.DEBATE);
 
         // Strictly bounded to 1 rebuttal round across max 2 debaters + 1 judge call
         int totalQuotaUnits = successful.size() + 1;
@@ -137,14 +205,55 @@ public class EvaluationController {
         AiJudgeEngine.JudgeEvaluationResult parsedVerdict = parseVerdictOrThrow(judgeModel, verdict, "DEBATE_VERDICT");
         List<Map<String, Object>> initialPayloads = successful.stream().map(this::toFrontendResponse).toList();
 
-        return ResponseEntity.ok(Map.of(
-                "initialResponses", initialPayloads,
-                "rebuttalResponses", rebuttalPayloads,
-                "verdict", parsedVerdict,
-                "roundsExecuted", 1,
-                "dailyUsed", dailyUsed,
-                "dailyLimit", dailyLimit
-        ));
+        String evaluationId = null;
+        if (persistenceService != null && turn != null) {
+            safePersistRebuttals(principal.userId(), turn.messageId(), rebuttals);
+            evaluationId = safePersistEvaluation(
+                    principal.userId(),
+                    turn.messageId(),
+                    judgeModel,
+                    ResponseEvaluation.EvaluationType.DEBATE_VERDICT,
+                    parsedVerdict);
+        }
+
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("initialResponses", initialPayloads);
+        body.put("rebuttalResponses", rebuttalPayloads);
+        body.put("verdict", parsedVerdict);
+        body.put("roundsExecuted", 1);
+        body.put("dailyUsed", dailyUsed);
+        body.put("dailyLimit", dailyLimit);
+        if (turn != null) {
+            body.put("conversationId", turn.conversationId());
+            body.put("messageId", turn.messageId());
+        }
+        if (evaluationId != null) {
+            body.put("evaluationId", evaluationId);
+        }
+        return ResponseEntity.ok(body);
+    }
+
+    private void safePersistRebuttals(
+            String userId, String messageId, List<AIProvider.ProviderResponse> rebuttals) {
+        try {
+            persistenceService.persistModelResponses(userId, messageId, 2, rebuttals);
+        } catch (Exception ex) {
+            log.warn("Failed to persist debate rebuttals for messageId={}: {}", messageId, ex.getMessage());
+        }
+    }
+
+    private String safePersistEvaluation(
+            String userId,
+            String messageId,
+            String judgeModel,
+            ResponseEvaluation.EvaluationType type,
+            AiJudgeEngine.JudgeEvaluationResult parsed) {
+        try {
+            return persistenceService.persistEvaluation(userId, messageId, judgeModel, type, parsed);
+        } catch (Exception ex) {
+            log.warn("Failed to persist evaluation for messageId={}: {}", messageId, ex.getMessage());
+            return null;
+        }
     }
 
     private AiJudgeEngine.JudgeEvaluationResult parseVerdictOrThrow(

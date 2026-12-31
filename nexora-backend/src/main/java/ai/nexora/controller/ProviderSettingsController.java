@@ -129,6 +129,10 @@ public class ProviderSettingsController {
                 setting.setCustomBaseUrl(null);
             } else {
                 URI safeUri = urlSafetyValidator.validatePublicHttpUrl(rawUrl, true);
+                if (!"https".equalsIgnoreCase(safeUri.getScheme())) {
+                    throw new ApiException(HttpStatus.BAD_REQUEST,
+                            "Custom provider base URL must use HTTPS.");
+                }
                 setting.setCustomBaseUrl(safeUri.toString());
             }
         }

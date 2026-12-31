@@ -108,7 +108,7 @@ public class SecurityConfig {
         config.setAllowedHeaders(List.of(
                 "Authorization", "Content-Type", "X-Requested-With", "X-Request-Id", "Idempotency-Key"));
         config.setExposedHeaders(List.of("X-Request-Id", "Retry-After"));
-        config.setAllowCredentials(true);
+        config.setAllowCredentials(false);
         config.setMaxAge(3600L);
 
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();

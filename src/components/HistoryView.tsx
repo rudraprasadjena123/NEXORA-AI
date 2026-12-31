@@ -18,6 +18,7 @@ export interface SavedConversation {
 
 interface HistoryViewProps {
   conversations: SavedConversation[];
+  syncLabel?: string;
   onRename: (id: string, title: string) => void;
   onTogglePin: (id: string) => void;
   onDelete: (id: string) => void;
@@ -26,6 +27,7 @@ interface HistoryViewProps {
 
 export function HistoryView({
   conversations,
+  syncLabel = 'Stored locally in your browser preview (zero API keys stored).',
   onRename,
   onTogglePin,
   onDelete,
@@ -86,7 +88,7 @@ export function HistoryView({
           Saved Sessions & Exports
         </h1>
         <p className="text-sm text-slate-600 dark:text-slate-300">
-          Search, pin favorites, rename, export to Markdown, or reopen past Arena, Judge, Debate, and Document Q&A runs. Stored locally in your browser preview (zero API keys stored).
+          Search, pin favorites, rename, export to Markdown, or reopen past Arena, Judge, Debate, and Document Q&A runs. {syncLabel}
         </p>
       </div>
 

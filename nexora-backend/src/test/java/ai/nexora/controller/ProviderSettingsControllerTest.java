@@ -115,6 +115,28 @@ class ProviderSettingsControllerTest {
                 .andExpect(status().isBadRequest());
     }
 
+    @Test
+    void blocksPlaintextHttpCustomBaseUrl() throws Exception {
+        authAs("user-a");
+
+        AiProvider provider = new AiProvider();
+        setId(provider, "prov-1");
+        provider.setProviderKey("openai");
+        provider.setDisplayName("OpenAI");
+
+        User user = new User();
+        setId(user, "user-a");
+
+        when(providerRepo.findByProviderKey("openai")).thenReturn(Optional.of(provider));
+        when(userAccountService.getActiveUserOrThrow("user-a")).thenReturn(user);
+        when(settingRepo.findByUserIdAndProviderId("user-a", "prov-1")).thenReturn(Optional.empty());
+
+        mockMvc.perform(put("/api/v1/settings/providers/openai")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"customBaseUrl\":\"http://api.example.com/v1\"}"))
+                .andExpect(status().isBadRequest());
+    }
+
     private void setId(Object target, String id) throws Exception {
         Field f = target.getClass().getDeclaredField("id");
         f.setAccessible(true);

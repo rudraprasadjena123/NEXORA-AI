@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
+  KeyRound,
   Loader2,
   Moon,
   Monitor,
@@ -10,8 +11,8 @@ import {
   Trash2,
   UserRound,
 } from 'lucide-react';
-import { isRemoteBackendConfigured } from '../lib/apiClient';
-import { nexoraApi } from '../lib/nexoraApi';
+import { ApiError, isRemoteBackendConfigured } from '../lib/apiClient';
+import { nexoraApi, type ProviderSettingDto } from '../lib/nexoraApi';
 import { deleteAllUserCloudData, updateUserProfilePrefs } from '../lib/firestoreStore';
 
 export type ProfileThemePreference = 'light' | 'dark' | 'system';
@@ -73,10 +74,19 @@ export function ProfileView({
   const [savingProfile, setSavingProfile] = useState(false);
   const [profileNotice, setProfileNotice] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
+  const remoteMode = isRemoteBackendConfigured();
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
   const [deleteConfirmText, setDeleteConfirmText] = useState('');
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+
+  const [providerSettings, setProviderSettings] = useState<ProviderSettingDto[]>([]);
+  const [encryptionConfigured, setEncryptionConfigured] = useState(true);
+  const [byokProvider, setByokProvider] = useState('openai');
+  const [byokApiKey, setByokApiKey] = useState('');
+  const [byokBaseUrl, setByokBaseUrl] = useState('');
+  const [byokSaving, setByokSaving] = useState(false);
+  const [byokNotice, setByokNotice] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   useEffect(() => {
     setFullName(displayName);
@@ -111,6 +121,73 @@ export function ProfileView({
     };
   }, [dailyUsed, dailyLimit]);
 
+  const refreshProviderSettings = async () => {
+    if (!remoteMode || !userId) return;
+    try {
+      const data = await nexoraApi.listProviderSettings();
+      setProviderSettings(data.settings ?? []);
+      setEncryptionConfigured(Boolean(data.encryptionConfigured));
+    } catch {
+      // Non-blocking settings refresh
+    }
+  };
+
+  useEffect(() => {
+    if (remoteMode && userId) {
+      void refreshProviderSettings();
+    } else {
+      setProviderSettings([]);
+    }
+  }, [remoteMode, userId]);
+
+  const handleSaveByok = async (e: FormEvent) => {
+    e.preventDefault();
+    setByokNotice(null);
+    const trimmedKey = byokApiKey.trim();
+    const trimmedUrl = byokBaseUrl.trim();
+    if (trimmedUrl && !trimmedUrl.toLowerCase().startsWith('https://')) {
+      setByokNotice({ type: 'error', text: 'Custom base URL must start with https://.' });
+      return;
+    }
+    if (!trimmedKey && !trimmedUrl) {
+      setByokNotice({ type: 'error', text: 'Enter an API key or HTTPS base URL to save.' });
+      return;
+    }
+    setByokSaving(true);
+    try {
+      await nexoraApi.upsertProviderSetting(byokProvider, {
+        apiKey: trimmedKey || undefined,
+        customBaseUrl: trimmedUrl || undefined,
+        enabled: true,
+      });
+      setByokApiKey('');
+      setByokBaseUrl('');
+      setByokNotice({ type: 'success', text: `Encrypted ${byokProvider} settings saved on server.` });
+      await refreshProviderSettings();
+    } catch (err) {
+      setByokNotice({
+        type: 'error',
+        text: err instanceof ApiError ? err.message : 'Unable to save provider settings.',
+      });
+    } finally {
+      setByokSaving(false);
+    }
+  };
+
+  const handleDeleteByok = async (providerKey: string) => {
+    setByokNotice(null);
+    try {
+      await nexoraApi.deleteProviderSetting(providerKey);
+      setProviderSettings((prev) => prev.filter((s) => s.providerKey !== providerKey));
+      setByokNotice({ type: 'success', text: `Removed saved key for ${providerKey}.` });
+    } catch (err) {
+      setByokNotice({
+        type: 'error',
+        text: err instanceof ApiError ? err.message : 'Unable to remove provider setting.',
+      });
+    }
+  };
+
   const handleSaveProfile = async (e: FormEvent) => {
     e.preventDefault();
     const trimmed = fullName.trim();
@@ -122,10 +199,9 @@ export function ProfileView({
     setSavingProfile(true);
     setProfileNotice(null);
     try {
-      if (isRemoteBackendConfigured() && userId) {
+      if (remoteMode && userId) {
         await nexoraApi.updateProfile({ fullName: trimmed, theme });
-      }
-      if (userId) {
+      } else if (userId) {
         await updateUserProfilePrefs(userId, {
           displayName: trimmed,
           defaultTaskCategory: taskCategory,
@@ -143,8 +219,11 @@ export function ProfileView({
           ? 'Profile preferences synced to your account.'
           : 'Saved in this browser. Sign in with Google to sync across devices.',
       });
-    } catch {
-      setProfileNotice({ type: 'error', text: 'Could not save profile preferences. Please retry.' });
+    } catch (err) {
+      setProfileNotice({
+        type: 'error',
+        text: err instanceof ApiError ? err.message : 'Could not save profile preferences. Please retry.',
+      });
     } finally {
       setSavingProfile(false);
     }
@@ -158,10 +237,9 @@ export function ProfileView({
     setDeleting(true);
     setDeleteError(null);
     try {
-      if (isRemoteBackendConfigured() && userId) {
+      if (remoteMode && userId) {
         await nexoraApi.deleteProfile(true);
-      }
-      if (userId) {
+      } else if (userId) {
         await deleteAllUserCloudData(userId);
       }
       setDeleteModalOpen(false);
@@ -172,7 +250,7 @@ export function ProfileView({
       if (msg.includes('requires-recent-login')) {
         setDeleteError('For security, please sign out and sign back in with Google before deleting your account.');
       } else {
-        setDeleteError('Could not delete account right now. Please try again.');
+        setDeleteError(err instanceof ApiError ? err.message : 'Could not delete account right now. Please try again.');
       }
     } finally {
       setDeleting(false);
@@ -355,7 +433,11 @@ export function ProfileView({
             <div className="flex items-center justify-between gap-2">
               <dt className="text-slate-500 dark:text-slate-400">Sync Status</dt>
               <dd className="text-xs font-medium text-emerald-700 dark:text-emerald-400">
-                {userId ? 'Cloud Synced (Firestore)' : 'Guest (Browser Only)'}
+                {userId
+                  ? remoteMode
+                    ? 'Spring Boot + MySQL'
+                    : 'Cloud Synced (Firestore)'
+                  : 'Guest (Browser Only)'}
               </dd>
             </div>
           </dl>
@@ -380,6 +462,108 @@ export function ProfileView({
         </section>
       </div>
 
+      {/* BYOK Encrypted Provider Keys (Spring Boot production backend) */}
+      {remoteMode && userId && (
+        <section className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 p-6 space-y-4">
+          <div className="flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-3">
+            <KeyRound className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+            <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+              Bring Your Own Provider Keys (Encrypted)
+            </h2>
+          </div>
+          {!encryptionConfigured && (
+            <p className="text-xs text-amber-700 dark:text-amber-400">
+              Server-side key encryption is not configured yet. Contact your administrator before storing API keys.
+            </p>
+          )}
+          <form onSubmit={handleSaveByok} className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+            <div className="md:col-span-2 space-y-1">
+              <label htmlFor="byok-provider" className="block text-xs font-medium text-slate-600 dark:text-slate-400">
+                Provider
+              </label>
+              <select
+                id="byok-provider"
+                value={byokProvider}
+                onChange={(e) => setByokProvider(e.target.value)}
+                className="w-full h-9 px-2.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+              >
+                <option value="openai">OpenAI</option>
+                <option value="anthropic">Anthropic</option>
+                <option value="gemini">Gemini</option>
+                <option value="groq">Groq</option>
+                <option value="openrouter">OpenRouter</option>
+              </select>
+            </div>
+            <div className="md:col-span-4 space-y-1">
+              <label htmlFor="byok-key" className="block text-xs font-medium text-slate-600 dark:text-slate-400">
+                API Key (write-only)
+              </label>
+              <input
+                id="byok-key"
+                type="password"
+                autoComplete="off"
+                value={byokApiKey}
+                onChange={(e) => setByokApiKey(e.target.value)}
+                placeholder="sk-..."
+                className="w-full h-9 px-3 text-xs font-mono rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+              />
+            </div>
+            <div className="md:col-span-4 space-y-1">
+              <label htmlFor="byok-url" className="block text-xs font-medium text-slate-600 dark:text-slate-400">
+                Custom HTTPS Base URL (optional)
+              </label>
+              <input
+                id="byok-url"
+                type="url"
+                value={byokBaseUrl}
+                onChange={(e) => setByokBaseUrl(e.target.value)}
+                placeholder="https://api.example.com/v1"
+                className="w-full h-9 px-3 text-xs font-mono rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+              />
+            </div>
+            <div className="md:col-span-2">
+              <button
+                type="submit"
+                disabled={byokSaving || !encryptionConfigured}
+                className="w-full h-9 px-3 text-xs font-medium rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white cursor-pointer"
+              >
+                {byokSaving ? 'Saving...' : 'Save Key'}
+              </button>
+            </div>
+          </form>
+          {byokNotice && (
+            <p className={`text-xs ${byokNotice.type === 'success' ? 'text-emerald-700 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'}`}>
+              {byokNotice.text}
+            </p>
+          )}
+          {providerSettings.length > 0 && (
+            <div className="divide-y divide-slate-200 dark:divide-slate-800 rounded-md border border-slate-200 dark:border-slate-800">
+              {providerSettings.map((s) => (
+                <div key={s.providerKey} className="px-3.5 py-2.5 flex items-center justify-between gap-3 text-xs">
+                  <div className="min-w-0">
+                    <span className="font-semibold text-slate-900 dark:text-slate-100">{s.displayName}</span>
+                    <span className="ml-2 font-mono text-slate-500 dark:text-slate-400">
+                      {s.hasApiKey ? `••••${s.apiKeyLast4 ?? '****'} (v${s.keyVersion})` : 'No key stored'}
+                    </span>
+                    {s.customBaseUrl && (
+                      <div className="text-[11px] font-mono text-slate-400 truncate">{s.customBaseUrl}</div>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void handleDeleteByok(s.providerKey)}
+                    className="p-1.5 rounded text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 cursor-pointer shrink-0"
+                    aria-label={`Remove ${s.displayName} key`}
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+
       {/* Authentication Security */}
       <section className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 p-6 flex items-start gap-3">
         <ShieldCheck className="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
@@ -389,7 +573,9 @@ export function ProfileView({
           </h2>
           <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
             {userId
-              ? 'Your sign-in and password security are managed by your Google account. Every conversation and usage log in Firestore is locked exclusively to your verified account ID.'
+              ? remoteMode
+                ? 'Your sign-in is verified by Firebase ID tokens on the Spring Boot backend. Conversations, documents, and encrypted provider keys in MySQL are isolated to your account ID.'
+                : 'Your sign-in and password security are managed by your Google account. Every conversation and usage log in Firestore is locked exclusively to your verified account ID.'
               : 'Sign in with Google to enable cloud account protection and private cross-device history.'}
           </p>
         </div>
@@ -403,7 +589,9 @@ export function ProfileView({
           </h2>
           <p className="text-xs text-slate-600 dark:text-slate-400">
             {userId
-              ? 'Permanently deletes your profile, saved conversations, and usage logs from Firestore and removes your sign-in account.'
+              ? remoteMode
+                ? 'Removes your profile, conversations, documents, and provider keys from MySQL and permanently blocks re-provisioning.'
+                : 'Permanently deletes your profile, saved conversations, and usage logs from Firestore and removes your sign-in account.'
               : 'Clears all saved guest conversations and preferences from this browser.'}
           </p>
         </div>

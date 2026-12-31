@@ -84,18 +84,80 @@ public final class ApiDtos {
             Instant createdAt
     ) {}
 
+    public record ModelResponseDto(
+            String id,
+            String modelId,
+            String provider,
+            String modelDisplayName,
+            int roundNumber,
+            String status,
+            String text,
+            String errorCode,
+            int latencyMs,
+            Integer inputTokens,
+            Integer outputTokens,
+            boolean favorite,
+            Instant createdAt
+    ) {}
+
+    public record DisagreementDto(
+            String id,
+            String topic,
+            String severity,
+            String type,
+            String explanation,
+            String evidenceNote,
+            List<String> modelsInvolved
+    ) {}
+
+    public record EvaluationDto(
+            String id,
+            String judgeModelId,
+            String judgeModelName,
+            String evaluationType,
+            List<String> similarities,
+            List<DisagreementDto> disagreements,
+            List<ai.nexora.ai.judge.AiJudgeEngine.RubricEntry> rubric,
+            String consolidatedAnswer,
+            String uncertaintyNotes,
+            String disclaimer,
+            Instant createdAt
+    ) {}
+
+    public record MessageDetailDto(
+            String id,
+            String senderType,
+            String taskCategory,
+            String content,
+            String documentId,
+            Instant createdAt,
+            List<ModelResponseDto> responses,
+            List<EvaluationDto> evaluations
+    ) {}
+
+    public record ConversationDetailResponse(
+            ConversationResponse conversation,
+            List<MessageDetailDto> messages
+    ) {}
+
     public record ArenaRequest(
             @NotBlank @Size(min = 1, max = 8000) String prompt,
             String taskCategory,
             List<String> modelIds,
             Boolean autoRoute,
-            String idempotencyKey,
+            @Size(max = 128) String idempotencyKey,
             Integer maxAgents,
             Boolean requireVision,
-            Boolean fallbackEnabled
+            Boolean fallbackEnabled,
+            @Size(max = 36) String conversationId
     ) {
         public ArenaRequest(String prompt, String taskCategory, List<String> modelIds, Boolean autoRoute, String idempotencyKey) {
-            this(prompt, taskCategory, modelIds, autoRoute, idempotencyKey, null, null, null);
+            this(prompt, taskCategory, modelIds, autoRoute, idempotencyKey, null, null, null, null);
+        }
+
+        public ArenaRequest(String prompt, String taskCategory, List<String> modelIds, Boolean autoRoute,
+                            String idempotencyKey, Integer maxAgents, Boolean requireVision, Boolean fallbackEnabled) {
+            this(prompt, taskCategory, modelIds, autoRoute, idempotencyKey, maxAgents, requireVision, fallbackEnabled, null);
         }
     }
 

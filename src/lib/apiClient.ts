@@ -94,7 +94,7 @@ export async function apiFetch(path: string, init: RequestInit = {}): Promise<Re
   return fetch(apiUrl(path), {
     ...init,
     headers,
-    credentials: API_BASE ? 'include' : 'same-origin',
+    credentials: 'same-origin',
   });
 }
 

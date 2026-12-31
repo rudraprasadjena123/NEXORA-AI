@@ -13,9 +13,13 @@ import ai.nexora.exception.GlobalExceptionHandler.ApiException;
 import ai.nexora.repository.DocumentChunkRepository;
 import ai.nexora.security.AuthenticatedUser;
 import ai.nexora.service.AuditLogService;
+import ai.nexora.service.ConversationPersistenceService;
 import ai.nexora.service.QuotaService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Size;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -26,6 +30,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
 import java.util.Base64;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -40,6 +45,7 @@ import java.util.Map;
 @RequestMapping("/api/v1/documents")
 public class DocumentController {
 
+    private static final Logger log = LoggerFactory.getLogger(DocumentController.class);
     private static final String DEFAULT_DOC_MODEL = "gemini-3.5-flash-lite";
 
     private final DocumentExtractor documentExtractor;
@@ -49,7 +55,29 @@ public class DocumentController {
     private final ModelRouter modelRouter;
     private final QuotaService quotaService;
     private final AuditLogService auditLogService;
+    private final ConversationPersistenceService persistenceService;
 
+    @Autowired
+    public DocumentController(
+            DocumentExtractor documentExtractor,
+            DocumentService documentService,
+            DocumentChunkRepository chunkRepository,
+            KeywordRetrievalService keywordRetrievalService,
+            ModelRouter modelRouter,
+            QuotaService quotaService,
+            AuditLogService auditLogService,
+            ConversationPersistenceService persistenceService) {
+        this.documentExtractor = documentExtractor;
+        this.documentService = documentService;
+        this.chunkRepository = chunkRepository;
+        this.keywordRetrievalService = keywordRetrievalService;
+        this.modelRouter = modelRouter;
+        this.quotaService = quotaService;
+        this.auditLogService = auditLogService;
+        this.persistenceService = persistenceService;
+    }
+
+    /** Backward-compatible constructor for isolated unit tests. */
     public DocumentController(
             DocumentExtractor documentExtractor,
             DocumentService documentService,
@@ -58,13 +86,8 @@ public class DocumentController {
             ModelRouter modelRouter,
             QuotaService quotaService,
             AuditLogService auditLogService) {
-        this.documentExtractor = documentExtractor;
-        this.documentService = documentService;
-        this.chunkRepository = chunkRepository;
-        this.keywordRetrievalService = keywordRetrievalService;
-        this.modelRouter = modelRouter;
-        this.quotaService = quotaService;
-        this.auditLogService = auditLogService;
+        this(documentExtractor, documentService, chunkRepository, keywordRetrievalService,
+                modelRouter, quotaService, auditLogService, null);
     }
 
     public record AskDocumentRequest(
@@ -250,15 +273,38 @@ public class DocumentController {
             documentService.saveSummaryForUser(principal.userId(), storedDocumentId, resp.text());
         }
 
-        return ResponseEntity.ok(Map.of(
-                "filename", safeName,
-                "answer", resp.text(),
-                "retrievalMode", KeywordRetrievalService.RETRIEVAL_MODE,
-                "chunkCount", chunkCount,
-                "latencyMs", resp.latencyMs(),
-                "modelUsed", DEFAULT_DOC_MODEL,
-                "usage", Map.of("used", used, "limit", limit)
-        ));
+        ConversationPersistenceService.PersistedTurn turn = null;
+        if (persistenceService != null) {
+            try {
+                turn = persistenceService.persistDocumentInteraction(
+                        principal.userId(),
+                        storedDocumentId,
+                        safeName,
+                        mode,
+                        question,
+                        resp.text(),
+                        DEFAULT_DOC_MODEL,
+                        resp.latencyMs(),
+                        resp.inputTokens(),
+                        resp.outputTokens());
+            } catch (Exception ex) {
+                log.warn("Failed to persist document interaction for docId={}: {}", storedDocumentId, ex.getMessage());
+            }
+        }
+
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("filename", safeName);
+        body.put("answer", resp.text());
+        body.put("retrievalMode", KeywordRetrievalService.RETRIEVAL_MODE);
+        body.put("chunkCount", chunkCount);
+        body.put("latencyMs", resp.latencyMs());
+        body.put("modelUsed", DEFAULT_DOC_MODEL);
+        body.put("usage", Map.of("used", used, "limit", limit));
+        if (turn != null) {
+            body.put("conversationId", turn.conversationId());
+            body.put("messageId", turn.messageId());
+        }
+        return ResponseEntity.ok(body);
     }
 
     private void requirePrincipal(AuthenticatedUser principal) {
