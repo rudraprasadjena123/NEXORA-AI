@@ -52,5 +52,18 @@ jobs:
       - name: Run Maven test suite
         run: mvn -f nexora-backend/pom.xml -B test
 
+      - name: Upload test reports on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: maven-surefire-reports
+          path: nexora-backend/target/surefire-reports/**
+          if-no-files-found: warn
+
       - name: Build Spring Boot JAR
         run: mvn -f nexora-backend/pom.xml -B -DskipTests package
+
+      - name: Build backend Docker image and verify non-root user
+        run: |
+          docker build -t nexora-backend:ci nexora-backend
+          test "$(docker run --rm --entrypoint id nexora-backend:ci -u)" != "0"

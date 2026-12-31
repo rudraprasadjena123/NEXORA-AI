@@ -26,6 +26,7 @@ import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
@@ -44,6 +45,7 @@ public class UserAccountService {
 
     private static final Logger log = LoggerFactory.getLogger(UserAccountService.class);
     private static final String DEFAULT_ROLE = "ROLE_USER";
+    static final Duration RETRY_LEASE = Duration.ofMinutes(5);
 
     public record DeletionResult(
             User.DeletionStatus deletionStatus,
@@ -52,7 +54,9 @@ public class UserAccountService {
     ) {}
 
     private record PendingDeletion(String userId, String firebaseUid) {}
-    private record RemoteDeleteOutcome(BlockedIdentity.RemoteDeleteStatus status, String error) {}
+    private record PendingRetry(String firebaseUid, String userId, int claimedAttempts) {}
+    private record RetryClaim(DeletionResult immediateResult, PendingRetry pendingRetry) {}
+    record RemoteDeleteOutcome(BlockedIdentity.RemoteDeleteStatus status, String error) {}
 
     private final UserRepository userRepository;
     private final RoleRepository roleRepository;
@@ -296,44 +300,128 @@ public class UserAccountService {
     }
 
     /**
-     * Retries remote Firebase Auth deletion for a previously FAILED/PENDING blocked identity.
+     * Retries remote Firebase Auth deletion for a previously FAILED (or stale-lease PENDING) blocked identity:
+     * 1. Atomically claims the retry row in its own committed transaction (blocking concurrent active retries).
+     * 2. Executes the remote Firebase call strictly outside any DB transaction.
+     * 3. Commits the final status in a separate transaction without ever downgrading a COMPLETED identity
+     *    or overwriting a newer retry attempt.
      */
-    @Transactional
     public DeletionResult retryRemoteDeletion(String firebaseUid) {
-        BlockedIdentity block = blockedIdentityRepository.findById(firebaseUid)
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Blocked identity not found."));
-        User user = block.getUserId() == null ? null : userRepository.findById(block.getUserId()).orElse(null);
-        block.setAttempts(block.getAttempts() + 1);
-        if (user != null) {
-            user.setDeletionAttempts(user.getDeletionAttempts() + 1);
+        // Phase 1: atomically claim FAILED or stale PENDING state in its own transaction
+        RetryClaim claim = requiresNewTx.execute(status -> {
+            BlockedIdentity block = blockedIdentityRepository.findById(firebaseUid)
+                    .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Blocked identity not found."));
+            if (isRemoteDeleteTerminal(block.getRemoteDeleteStatus())) {
+                return new RetryClaim(
+                        new DeletionResult(User.DeletionStatus.COMPLETED, block.getRemoteDeleteStatus(),
+                                "Remote Firebase deletion already completed."),
+                        null);
+            }
+
+            String userId = block.getUserId();
+            Instant now = Instant.now();
+            int claimed = blockedIdentityRepository.claimForRetry(
+                    firebaseUid,
+                    BlockedIdentity.RemoteDeleteStatus.PENDING,
+                    BlockedIdentity.RemoteDeleteStatus.FAILED,
+                    now,
+                    now.minus(RETRY_LEASE));
+
+            if (claimed == 0) {
+                BlockedIdentity latest = blockedIdentityRepository.findById(firebaseUid).orElse(null);
+                if (latest != null && isRemoteDeleteTerminal(latest.getRemoteDeleteStatus())) {
+                    return new RetryClaim(
+                            new DeletionResult(User.DeletionStatus.COMPLETED, latest.getRemoteDeleteStatus(),
+                                    "Remote Firebase deletion already completed."),
+                            null);
+                }
+                throw new ApiException(HttpStatus.CONFLICT,
+                        "Remote Firebase deletion retry is already in progress.");
+            }
+
+            BlockedIdentity claimedBlock = blockedIdentityRepository.findById(firebaseUid)
+                    .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Blocked identity not found."));
+            int claimedAttempts = claimedBlock.getAttempts();
+
+            if (userId != null) {
+                userRepository.findById(userId).ifPresent(user -> {
+                    user.setDeletionAttempts(user.getDeletionAttempts() + 1);
+                    userRepository.save(user);
+                });
+            }
+
+            return new RetryClaim(null, new PendingRetry(firebaseUid, userId, claimedAttempts));
+        });
+
+        if (claim == null) {
+            throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "Failed to initiate remote deletion retry.");
+        }
+        if (claim.immediateResult() != null) {
+            return claim.immediateResult();
         }
 
-        RemoteDeleteOutcome remote = attemptRemoteFirebaseDelete(firebaseUid, user == null ? null : user.getId());
-        if (remote.status() == BlockedIdentity.RemoteDeleteStatus.COMPLETED) {
+        PendingRetry pending = claim.pendingRetry();
+
+        // Phase 2: Execute remote Firebase deletion strictly OUTSIDE any DB transaction
+        RemoteDeleteOutcome remote = attemptRemoteFirebaseDelete(pending.firebaseUid(), pending.userId());
+
+        // Phase 3: Commit final status in a separate independent transaction
+        return requiresNewTx.execute(status -> {
+            BlockedIdentity block = blockedIdentityRepository.findById(pending.firebaseUid())
+                    .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Blocked identity not found."));
+            User user = pending.userId() == null ? null : userRepository.findById(pending.userId()).orElse(null);
+
+            if (isRemoteDeleteTerminal(block.getRemoteDeleteStatus())) {
+                return new DeletionResult(User.DeletionStatus.COMPLETED, block.getRemoteDeleteStatus(),
+                        "Remote Firebase deletion already completed.");
+            }
+
+            if (isRemoteDeleteTerminal(remote.status())) {
+                block.setReason(BlockedIdentity.Reason.DELETED);
+                block.setRemoteDeleteStatus(remote.status());
+                block.setRemoteDeleteError(null);
+                blockedIdentityRepository.save(block);
+                if (user != null) {
+                    user.setDeletionStatus(User.DeletionStatus.COMPLETED);
+                    user.setDeletionError(null);
+                    userRepository.save(user);
+                }
+                auditLogService.record(user == null ? null : user.getId(),
+                        "ACCOUNT_DELETE_REMOTE_COMPLETED", "SUCCESS", null,
+                        "retry_completed:" + remote.status().name());
+                return new DeletionResult(User.DeletionStatus.COMPLETED, remote.status(),
+                        "Remote Firebase deletion completed.");
+            }
+
+            if (block.getRemoteDeleteStatus() == BlockedIdentity.RemoteDeleteStatus.PENDING
+                    && block.getAttempts() > pending.claimedAttempts()) {
+                return new DeletionResult(User.DeletionStatus.PENDING, BlockedIdentity.RemoteDeleteStatus.PENDING,
+                        "A newer remote Firebase deletion retry is already in progress.");
+            }
+
             block.setReason(BlockedIdentity.Reason.DELETED);
-            block.setRemoteDeleteStatus(BlockedIdentity.RemoteDeleteStatus.COMPLETED);
-            block.setRemoteDeleteError(null);
+            block.setRemoteDeleteStatus(BlockedIdentity.RemoteDeleteStatus.FAILED);
+            block.setRemoteDeleteError(remote.error());
             blockedIdentityRepository.save(block);
             if (user != null) {
-                user.setDeletionStatus(User.DeletionStatus.COMPLETED);
-                user.setDeletionError(null);
+                user.setDeletionStatus(User.DeletionStatus.FAILED);
+                user.setDeletionError(remote.error());
                 userRepository.save(user);
             }
-            return new DeletionResult(User.DeletionStatus.COMPLETED, remote.status(), "Remote Firebase deletion completed.");
-        }
-        block.setRemoteDeleteStatus(BlockedIdentity.RemoteDeleteStatus.FAILED);
-        block.setRemoteDeleteError(remote.error());
-        blockedIdentityRepository.save(block);
-        if (user != null) {
-            user.setDeletionStatus(User.DeletionStatus.FAILED);
-            user.setDeletionError(remote.error());
-            userRepository.save(user);
-        }
-        return new DeletionResult(User.DeletionStatus.FAILED, BlockedIdentity.RemoteDeleteStatus.FAILED,
-                "Remote Firebase deletion retry failed; identity remains blocked.");
+            auditLogService.record(user == null ? null : user.getId(),
+                    "ACCOUNT_DELETE_REMOTE_RETRY_FAILED", "FAILURE", null,
+                    "uid_remains_blocked");
+            return new DeletionResult(User.DeletionStatus.FAILED, BlockedIdentity.RemoteDeleteStatus.FAILED,
+                    "Remote Firebase deletion retry failed; identity remains blocked.");
+        });
     }
 
-    private RemoteDeleteOutcome attemptRemoteFirebaseDelete(String firebaseUid, String userId) {
+    private boolean isRemoteDeleteTerminal(BlockedIdentity.RemoteDeleteStatus status) {
+        return status == BlockedIdentity.RemoteDeleteStatus.COMPLETED
+                || status == BlockedIdentity.RemoteDeleteStatus.NOT_REQUIRED;
+    }
+
+    RemoteDeleteOutcome attemptRemoteFirebaseDelete(String firebaseUid, String userId) {
         if (firebaseUid == null || firebaseUid.isBlank()) {
             return new RemoteDeleteOutcome(BlockedIdentity.RemoteDeleteStatus.NOT_REQUIRED, null);
         }

@@ -56,7 +56,14 @@ public class UserRateLimitFilter extends OncePerRequestFilter {
         String key = resolveBucketKey(request);
         long now = System.currentTimeMillis();
         if (buckets.size() > MAX_BUCKETS) {
-            buckets.clear();
+            evictExpiredBuckets(now - WINDOW_MS);
+            if (buckets.size() > MAX_BUCKETS) {
+                var it = buckets.keySet().iterator();
+                while (buckets.size() > MAX_BUCKETS && it.hasNext()) {
+                    it.next();
+                    it.remove();
+                }
+            }
         }
         Deque<Long> timestamps = buckets.computeIfAbsent(key, ignored -> new ArrayDeque<>());
         boolean allowed;
@@ -90,6 +97,18 @@ public class UserRateLimitFilter extends OncePerRequestFilter {
             return;
         }
         filterChain.doFilter(request, response);
+    }
+
+    private void evictExpiredBuckets(long cutoff) {
+        buckets.entrySet().removeIf(entry -> {
+            Deque<Long> q = entry.getValue();
+            synchronized (q) {
+                while (!q.isEmpty() && q.peekFirst() <= cutoff) {
+                    q.pollFirst();
+                }
+                return q.isEmpty();
+            }
+        });
     }
 
     private String resolveBucketKey(HttpServletRequest request) {

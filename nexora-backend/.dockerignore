@@ -1,0 +1,17 @@
+.env
+.env.*
+!.env.example
+*.json
+!pom.xml
+*.pem
+*.key
+*.p12
+*.jks
+*.keystore
+*.log
+target/
+.git/
+.gitignore
+Dockerfile
+docker-compose.yml
+*.md
