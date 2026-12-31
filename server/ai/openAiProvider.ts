@@ -108,26 +108,15 @@ export class OpenAiProvider implements AIProvider {
         }),
       });
 
-      if (res.status === 429) {
-        return {
-          modelId: modelMeta.id,
-          provider: this.providerKey,
-          modelDisplayName: modelMeta.displayName,
-          status: 'RATE_LIMITED',
-          errorCode: 'RATE_LIMITED',
-          errorMessage: 'OpenAI rate limit or quota reached. Try again shortly.',
-          latencyMs: Date.now() - start,
-        };
-      }
-
       if (!res.ok) {
+        const errInfo = await parseOpenAiError(res);
         return {
           modelId: modelMeta.id,
           provider: this.providerKey,
           modelDisplayName: modelMeta.displayName,
-          status: 'ERROR',
-          errorCode: `HTTP_${res.status}`,
-          errorMessage: `OpenAI returned HTTP ${res.status}. Verify OPENAI_API_KEY and model access.`,
+          status: errInfo.status,
+          errorCode: errInfo.code,
+          errorMessage: errInfo.message,
           latencyMs: Date.now() - start,
         };
       }
@@ -229,16 +218,14 @@ export class OpenAiProvider implements AIProvider {
       });
 
       if (!res.ok || !res.body) {
+        const errInfo = await parseOpenAiError(res);
         return {
           modelId: modelMeta.id,
           provider: this.providerKey,
           modelDisplayName: modelMeta.displayName,
-          status: res.status === 429 ? 'RATE_LIMITED' : 'ERROR',
-          errorCode: res.status === 429 ? 'RATE_LIMITED' : `HTTP_${res.status}`,
-          errorMessage:
-            res.status === 429
-              ? 'OpenAI rate limit or quota reached. Try again shortly.'
-              : `OpenAI returned HTTP ${res.status}. Verify OPENAI_API_KEY and model access.`,
+          status: errInfo.status,
+          errorCode: errInfo.code,
+          errorMessage: errInfo.message,
           latencyMs: Date.now() - start,
         };
       }
@@ -305,4 +292,47 @@ export class OpenAiProvider implements AIProvider {
       signal?.removeEventListener('abort', onExternalAbort);
     }
   }
+}
+
+async function parseOpenAiError(res: Response): Promise<{
+  status: ProviderResponse['status'];
+  code: string;
+  message: string;
+}> {
+  let errCode = '';
+  let errMsg = '';
+  try {
+    const body = (await res.json()) as { error?: { code?: string; type?: string; message?: string } };
+    errCode = String(body.error?.code || body.error?.type || '');
+    errMsg = String(body.error?.message || '').slice(0, 220);
+  } catch {
+    // ignore non-JSON body
+  }
+  const combined = `${errCode} ${errMsg}`.toLowerCase();
+  if (combined.includes('insufficient_quota') || combined.includes('billing') || combined.includes('exceeded your current quota')) {
+    return {
+      status: 'ERROR',
+      code: 'INSUFFICIENT_QUOTA',
+      message: 'OpenAI API key has no available quota or billing credits. Add billing credits on platform.openai.com or use free-tier models.',
+    };
+  }
+  if (res.status === 429) {
+    return {
+      status: 'RATE_LIMITED',
+      code: 'RATE_LIMITED',
+      message: errMsg || 'OpenAI rate limit reached. Try again shortly.',
+    };
+  }
+  if (res.status === 401) {
+    return {
+      status: 'ERROR',
+      code: 'API_KEY_INVALID',
+      message: 'OpenAI API key was rejected. Check OPENAI_API_KEY in Settings > Secrets.',
+    };
+  }
+  return {
+    status: 'ERROR',
+    code: errCode ? errCode.toUpperCase().slice(0, 40) : `HTTP_${res.status}`,
+    message: errMsg || `OpenAI returned HTTP ${res.status}. Verify OPENAI_API_KEY and model access.`,
+  };
 }

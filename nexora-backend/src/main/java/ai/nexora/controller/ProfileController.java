@@ -1,114 +1,129 @@
 package ai.nexora.controller;
 
-import ai.nexora.ai.router.ModelRouter;
+import ai.nexora.dto.ApiDtos.DeleteProfileRequest;
+import ai.nexora.dto.ApiDtos.UpdateProfileRequest;
 import ai.nexora.entity.User;
+import ai.nexora.exception.GlobalExceptionHandler.ApiException;
 import ai.nexora.repository.UserRepository;
+import ai.nexora.security.AuthenticatedUser;
+import ai.nexora.service.AuditLogService;
+import ai.nexora.service.QuotaService;
+import ai.nexora.service.UserAccountService;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.core.Authentication;
-import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.Map;
 
+/**
+ * User profile endpoints scoped strictly to the verified Firebase-mapped user.
+ * Password changes are managed exclusively by Firebase Authentication.
+ */
 @RestController
 @RequestMapping("/api/v1/profile")
 public class ProfileController {
 
     private final UserRepository userRepository;
-    private final PasswordEncoder passwordEncoder;
-    private final ModelRouter modelRouter;
+    private final UserAccountService userAccountService;
+    private final QuotaService quotaService;
+    private final AuditLogService auditLogService;
 
-    public ProfileController(UserRepository userRepository, PasswordEncoder passwordEncoder, ModelRouter modelRouter) {
+    public ProfileController(
+            UserRepository userRepository,
+            UserAccountService userAccountService,
+            QuotaService quotaService,
+            AuditLogService auditLogService) {
         this.userRepository = userRepository;
-        this.passwordEncoder = passwordEncoder;
-        this.modelRouter = modelRouter;
+        this.userAccountService = userAccountService;
+        this.quotaService = quotaService;
+        this.auditLogService = auditLogService;
     }
 
-    public record UpdateProfileRequest(String fullName, String theme) {}
-    public record UpdatePasswordRequest(String currentPassword, String newPassword) {}
-    public record DeleteProfileRequest(Boolean confirmed) {}
-
     @GetMapping
-    public ResponseEntity<?> getProfile(Authentication auth) {
-        User user = resolveActiveUser(auth);
-        if (user == null) return ResponseEntity.status(401).body(Map.of("error", "Unauthorized"));
-
-        return ResponseEntity.ok(Map.of(
-                "id", user.getId(),
-                "fullName", user.getFullName(),
-                "email", user.getEmail(),
-                "theme", user.getPreferredTheme().name().toLowerCase(),
-                "plan", "Free Tier (Multi-Model)",
-                "persistenceMode", "database",
-                "usage", Map.of(
-                        "used", modelRouter.getDailyUsed(user.getEmail()),
-                        "limit", modelRouter.getDailyLimit()
-                )
+    public ResponseEntity<Map<String, Object>> getProfile(@AuthenticationPrincipal AuthenticatedUser principal) {
+        requirePrincipal(principal);
+        User user = userAccountService.getActiveUserOrThrow(principal.userId());
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("id", user.getId());
+        body.put("firebaseUid", user.getFirebaseUid());
+        body.put("fullName", user.getFullName());
+        body.put("email", user.getEmail());
+        body.put("photoUrl", user.getPhotoUrl());
+        body.put("emailVerified", user.isEmailVerified());
+        body.put("authProvider", user.getAuthProvider());
+        body.put("theme", user.getPreferredTheme().name().toLowerCase(Locale.ROOT));
+        body.put("plan", "Free Tier (Multi-Model)");
+        body.put("persistenceMode", "database");
+        body.put("usage", Map.of(
+                "used", quotaService.getDailyUsed(user.getId()),
+                "limit", quotaService.resolveDailyLimit(user.getId())
         ));
+        return ResponseEntity.ok(body);
     }
 
     @PutMapping
-    public ResponseEntity<?> updateProfile(@RequestBody UpdateProfileRequest req, Authentication auth) {
-        User user = resolveActiveUser(auth);
-        if (user == null) return ResponseEntity.status(401).body(Map.of("error", "Unauthorized"));
+    public ResponseEntity<Map<String, Object>> updateProfile(
+            @Valid @RequestBody UpdateProfileRequest req,
+            @AuthenticationPrincipal AuthenticatedUser principal,
+            HttpServletRequest request) {
+        requirePrincipal(principal);
+        User user = userAccountService.getActiveUserOrThrow(principal.userId());
 
         if (req.fullName() != null) {
             String trimmed = req.fullName().trim();
             if (trimmed.isEmpty() || trimmed.length() > 120) {
-                return ResponseEntity.badRequest().body(Map.of("error", "Display name must be between 1 and 120 characters."));
+                throw new ApiException(HttpStatus.BAD_REQUEST, "Display name must be between 1 and 120 characters.");
             }
             user.setFullName(trimmed);
         }
-        if (req.theme() != null) {
+        if (req.theme() != null && !req.theme().isBlank()) {
             try {
-                user.setPreferredTheme(User.ThemePreference.valueOf(req.theme().trim().toUpperCase()));
-            } catch (IllegalArgumentException ignored) {
-                // Keep existing theme if invalid value provided
+                user.setPreferredTheme(User.ThemePreference.valueOf(req.theme().trim().toUpperCase(Locale.ROOT)));
+            } catch (IllegalArgumentException ex) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "Theme must be light, dark, or system.");
             }
         }
         User saved = userRepository.save(user);
+        auditLogService.record(saved.getId(), "PROFILE_UPDATED", "SUCCESS", request.getRemoteAddr(), "profile_fields");
+
         return ResponseEntity.ok(Map.of(
                 "id", saved.getId(),
                 "fullName", saved.getFullName(),
                 "email", saved.getEmail(),
-                "theme", saved.getPreferredTheme().name().toLowerCase(),
+                "theme", saved.getPreferredTheme().name().toLowerCase(Locale.ROOT),
                 "persistenceMode", "database"
         ));
     }
 
-    @PutMapping("/password")
-    public ResponseEntity<?> updatePassword(@RequestBody UpdatePasswordRequest req, Authentication auth) {
-        User user = resolveActiveUser(auth);
-        if (user == null) return ResponseEntity.status(401).body(Map.of("error", "Unauthorized"));
-
-        if (req.currentPassword() == null || !passwordEncoder.matches(req.currentPassword(), user.getPasswordHash())) {
-            return ResponseEntity.badRequest().body(Map.of("error", "Current password is incorrect."));
-        }
-        if (req.newPassword() == null || req.newPassword().length() < 8) {
-            return ResponseEntity.badRequest().body(Map.of("error", "New password must be at least 8 characters."));
-        }
-        user.setPasswordHash(passwordEncoder.encode(req.newPassword()));
-        userRepository.save(user);
-        return ResponseEntity.ok(Map.of("updated", true, "message", "Password updated successfully."));
-    }
-
     @DeleteMapping
-    public ResponseEntity<?> deleteProfile(@RequestBody DeleteProfileRequest req, Authentication auth) {
-        User user = resolveActiveUser(auth);
-        if (user == null) return ResponseEntity.status(401).body(Map.of("error", "Unauthorized"));
-
-        if (!Boolean.TRUE.equals(req.confirmed())) {
-            return ResponseEntity.badRequest().body(Map.of("error", "Account deletion must be explicitly confirmed."));
+    public ResponseEntity<Map<String, Object>> deleteProfile(
+            @RequestBody DeleteProfileRequest req,
+            @AuthenticationPrincipal AuthenticatedUser principal,
+            HttpServletRequest request) {
+        requirePrincipal(principal);
+        if (req == null || !Boolean.TRUE.equals(req.confirmed())) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Account deletion must be explicitly confirmed.");
         }
-        user.setAccountStatus(User.AccountStatus.DELETED);
-        userRepository.save(user);
-        return ResponseEntity.ok(Map.of("deleted", true));
+        var result = userAccountService.deleteAccount(principal.userId(), request.getRemoteAddr());
+        HttpStatus status = result.deletionStatus() == User.DeletionStatus.COMPLETED
+                ? HttpStatus.OK
+                : HttpStatus.ACCEPTED;
+        return ResponseEntity.status(status).body(Map.of(
+                "deleted", true,
+                "deletionStatus", result.deletionStatus().name(),
+                "remoteDeleteStatus", result.remoteDeleteStatus().name(),
+                "message", result.message()
+        ));
     }
 
-    private User resolveActiveUser(Authentication auth) {
-        if (auth == null || auth.getName() == null) return null;
-        return userRepository.findByEmailIgnoreCase(auth.getName())
-                .filter(u -> u.getAccountStatus() == User.AccountStatus.ACTIVE)
-                .orElse(null);
+    private void requirePrincipal(AuthenticatedUser principal) {
+        if (principal == null || principal.userId() == null) {
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "Authentication is required.");
+        }
     }
 }

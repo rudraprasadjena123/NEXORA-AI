@@ -20,6 +20,9 @@ jobs:
       - name: Install dependencies
         run: npm install --no-audit --no-fund
 
+      - name: Dependency audit (non-blocking summary)
+        run: npm audit --omit=dev || true
+
       - name: Type-check
         run: npm run lint
 
@@ -30,7 +33,7 @@ jobs:
         run: npm run build
 
   spring-backend:
-    name: Java 21 Spring Boot Tests
+    name: Java 21 Spring Boot Tests & Package
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -43,3 +46,6 @@ jobs:
 
       - name: Run Maven test suite
         run: mvn -f nexora-backend/pom.xml -B test
+
+      - name: Build Spring Boot JAR
+        run: mvn -f nexora-backend/pom.xml -B -DskipTests package

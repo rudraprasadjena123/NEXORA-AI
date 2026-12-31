@@ -1,28 +1,35 @@
 package ai.nexora.ai.provider;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
-import org.springframework.web.client.RestClient;
 
+import java.net.http.HttpRequest;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.CompletableFuture;
 
 @Component
-public class AnthropicProvider implements AIProvider {
+public class AnthropicProvider extends AbstractHttpAIProvider {
 
+    public static final String DEFAULT_BASE_URL = "https://api.anthropic.com/v1";
     private static final String ANTHROPIC_VERSION = "2023-06-01";
 
     private final String apiKey;
-    private final RestClient restClient;
+    private final String baseUrl;
 
-    public AnthropicProvider(@Value("${nexora.ai.anthropic-api-key:}") String apiKey) {
+    @Autowired
+    public AnthropicProvider(
+            @Value("${nexora.ai.anthropic-api-key:}") String apiKey,
+            @Value("${nexora.ai.anthropic-base-url:" + DEFAULT_BASE_URL + "}") String baseUrl,
+            ProviderReliabilityConfig reliability) {
+        super(reliability);
         this.apiKey = apiKey == null ? "" : apiKey.trim();
-        this.restClient = RestClient.builder()
-                .baseUrl("https://api.anthropic.com/v1")
-                .build();
+        this.baseUrl = normalizeBaseUrl(baseUrl, DEFAULT_BASE_URL);
+    }
+
+    public AnthropicProvider(String apiKey, String baseUrl) {
+        this(apiKey, baseUrl, ProviderReliabilityConfig.defaults());
     }
 
     @Override
@@ -33,64 +40,103 @@ public class AnthropicProvider implements AIProvider {
 
     @Override
     public List<ModelMetadata> listModels() {
-        List<String> allTasks = List.of("general", "coding", "education", "writing", "summarization", "reasoning");
+        List<String> visionTasks = List.of("general", "coding", "education", "writing", "summarization", "reasoning", "vision");
         return List.of(
-                new ModelMetadata("claude-sonnet-5-6", "Claude Sonnet 5.6", 1_000_000, allTasks),
-                new ModelMetadata("claude-haiku-5-5", "Claude Haiku 5.5", 1_000_000, allTasks),
-                new ModelMetadata("claude-opus-5-6", "Claude Opus 5.6", 1_000_000, allTasks)
+                new ModelMetadata("claude-sonnet-5-6", "Claude Sonnet 5.6", 1_000_000, visionTasks,
+                        true, true, true, "medium", "claude-sonnet-5-6"),
+                new ModelMetadata("claude-haiku-5-5", "Claude Haiku 5.5", 1_000_000, visionTasks,
+                        true, true, false, "low", "claude-haiku-5-5"),
+                new ModelMetadata("claude-opus-5-6", "Claude Opus 5.6", 1_000_000, visionTasks,
+                        true, true, true, "high", "claude-opus-5-6")
         );
     }
 
     @Override
     public ProviderHealth checkAvailability() {
-        return isConfigured()
-                ? new ProviderHealth(providerKey(), "HEALTHY", "Server-side ANTHROPIC_API_KEY configured (3 Claude 5 models active).")
-                : new ProviderHealth(providerKey(), "UNCONFIGURED", "ANTHROPIC_API_KEY is not set.");
+        return buildHealth(isConfigured(), true,
+                "Server-side ANTHROPIC_API_KEY configured.",
+                "ANTHROPIC_API_KEY is not set.");
     }
 
     @Override
-    public CompletableFuture<ProviderResponse> generate(ProviderRequest request) {
-        return CompletableFuture.supplyAsync(() -> {
-            long start = System.currentTimeMillis();
-            if (!isConfigured()) {
-                return new ProviderResponse(providerKey(), request.modelCode(), "UNCONFIGURED",
-                        null, "ANTHROPIC_KEY_MISSING", "ANTHROPIC_API_KEY is not configured.", 0, null, null);
-            }
-            try {
-                Map<String, Object> body = new LinkedHashMap<>();
-                body.put("model", request.modelCode());
-                body.put("max_tokens", 2048);
-                if (request.systemInstruction() != null && !request.systemInstruction().isBlank()) {
-                    body.put("system", request.systemInstruction());
-                }
-                body.put("messages", List.of(Map.of("role", "user", "content", request.prompt())));
+    protected HttpRequest buildGenerateRequest(ProviderRequest request) throws Exception {
+        return basePost(baseUrl + "/messages", request)
+                .header("x-api-key", apiKey)
+                .header("anthropic-version", ANTHROPIC_VERSION)
+                .POST(HttpRequest.BodyPublishers.ofString(toJson(buildBody(request, false))))
+                .build();
+    }
 
-                @SuppressWarnings("unchecked")
-                Map<String, Object> resp = restClient.post()
-                        .uri("/messages")
-                        .header("x-api-key", apiKey)
-                        .header("anthropic-version", ANTHROPIC_VERSION)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .body(body)
-                        .retrieve()
-                        .body(Map.class);
+    @Override
+    protected HttpRequest buildStreamRequest(ProviderRequest request) throws Exception {
+        return basePost(baseUrl + "/messages", request)
+                .header("x-api-key", apiKey)
+                .header("anthropic-version", ANTHROPIC_VERSION)
+                .header("Accept", "text/event-stream")
+                .POST(HttpRequest.BodyPublishers.ofString(toJson(buildBody(request, true))))
+                .build();
+    }
 
-                String text = extractAnthropicText(resp);
-                if (text == null || text.isBlank()) {
-                    return new ProviderResponse(providerKey(), request.modelCode(), "ERROR",
-                            null, "EMPTY_RESPONSE", "Anthropic returned an empty response.",
-                            System.currentTimeMillis() - start, null, null);
-                }
-                Integer inTok = GroqProvider.extractNestedInt(resp, "usage", "input_tokens");
-                Integer outTok = GroqProvider.extractNestedInt(resp, "usage", "output_tokens");
-                return new ProviderResponse(providerKey(), request.modelCode(), "SUCCESS",
-                        text.trim(), null, null, System.currentTimeMillis() - start, inTok, outTok);
-            } catch (Exception ex) {
-                return new ProviderResponse(providerKey(), request.modelCode(), "ERROR",
-                        null, "UPSTREAM_ERROR", "Anthropic request failed.",
-                        System.currentTimeMillis() - start, null, null);
+    @Override
+    protected boolean isNdjsonStream() { return false; }
+
+    @Override
+    protected ProviderResponse parseGenerateResponse(ProviderRequest request, String body, long latencyMs) {
+        try {
+            Map<String, Object> resp = parseJsonMap(body);
+            String text = extractAnthropicText(resp);
+            if (text == null || text.isBlank()) {
+                return errorResponse(request.modelCode(), "ERROR", ProviderErrorCode.EMPTY_RESPONSE,
+                        "Anthropic returned an empty response.", false, latencyMs);
             }
-        });
+            Integer inTok = OpenAiCompatibleSupport.extractNestedInt(resp, "usage", "input_tokens");
+            Integer outTok = OpenAiCompatibleSupport.extractNestedInt(resp, "usage", "output_tokens");
+            return new ProviderResponse(providerKey(), request.modelCode(), "SUCCESS",
+                    text.trim(), null, null, latencyMs, inTok, outTok);
+        } catch (Exception ex) {
+            return errorResponse(request.modelCode(), "ERROR", ProviderErrorCode.MALFORMED_RESPONSE,
+                    "Anthropic returned malformed JSON.", false, latencyMs);
+        }
+    }
+
+    @Override
+    protected boolean handleStreamChunk(String eventName, String data, SseStreamReader.ChunkSink sink) throws Exception {
+        Map<String, Object> payload = parseJsonMap(data);
+        if (payload == null) return false;
+        String type = payload.get("type") instanceof String t ? t : eventName;
+
+        if ("message_start".equals(type) && payload.get("message") instanceof Map<?, ?> msg) {
+            @SuppressWarnings("unchecked")
+            Map<String, Object> msgMap = (Map<String, Object>) msg;
+            Integer inTok = OpenAiCompatibleSupport.extractNestedInt(msgMap, "usage", "input_tokens");
+            if (inTok != null) sink.mergeUsage(inTok, null);
+        } else if ("content_block_delta".equals(type) && payload.get("delta") instanceof Map<?, ?> delta) {
+            if ("text_delta".equals(delta.get("type")) && delta.get("text") instanceof String text) {
+                sink.emitDelta(text);
+            }
+        } else if ("message_delta".equals(type)) {
+            Integer outTok = OpenAiCompatibleSupport.extractNestedInt(payload, "usage", "output_tokens");
+            if (outTok != null) sink.mergeUsage(null, outTok);
+        } else if ("message_stop".equals(type)) {
+            return true;
+        }
+        return false;
+    }
+
+    private Map<String, Object> buildBody(ProviderRequest request, boolean stream) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("model", request.modelCode());
+        body.put("max_tokens", request.maxOutputTokens() != null && request.maxOutputTokens() > 0
+                ? request.maxOutputTokens() : 2048);
+        body.put("stream", stream);
+        if (request.systemInstruction() != null && !request.systemInstruction().isBlank()) {
+            body.put("system", request.systemInstruction());
+        }
+        if (request.temperature() != null) {
+            body.put("temperature", request.temperature());
+        }
+        body.put("messages", List.of(Map.of("role", "user", "content", request.prompt())));
+        return body;
     }
 
     private static String extractAnthropicText(Map<String, Object> resp) {

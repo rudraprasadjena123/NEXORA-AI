@@ -442,7 +442,7 @@ function NexoraAppShell() {
             className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-950/70 cursor-pointer"
           >
             <LogIn className="w-4 h-4" />
-            Sign in with Google
+            Sign In / Register
           </button>
         )}
 
@@ -770,7 +770,7 @@ function NexoraAppShell() {
 
         <footer className="border-t border-slate-200 dark:border-slate-800 px-4 sm:px-6 lg:px-8 py-5 text-xs text-slate-500 dark:text-slate-400 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <span>NEXORA AI — Multi-Model Intelligence Platform</span>
-          <span>Google Sign-In & Cloud Sync Enabled</span>
+          <span>Cloud Sync & Multi-Provider Auth Enabled</span>
         </footer>
       </div>
     </div>

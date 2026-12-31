@@ -7,6 +7,7 @@ import envExample from '../../nexora-backend/.env.example?raw';
 import dockerCompose from '../../nexora-backend/docker-compose.yml?raw';
 import v1Sql from '../../nexora-backend/src/main/resources/db/migration/V1__init_schema.sql?raw';
 import v2Sql from '../../nexora-backend/src/main/resources/db/migration/V2__seed_roles_and_providers.sql?raw';
+import v4Sql from '../../nexora-backend/src/main/resources/db/migration/V4__firebase_auth_and_hardening.sql?raw';
 import mainApp from '../../nexora-backend/src/main/java/ai/nexora/NexoraApplication.java?raw';
 import userEntity from '../../nexora-backend/src/main/java/ai/nexora/entity/User.java?raw';
 import roleEntity from '../../nexora-backend/src/main/java/ai/nexora/entity/Role.java?raw';
@@ -16,15 +17,15 @@ import upsEntity from '../../nexora-backend/src/main/java/ai/nexora/entity/UserP
 import convEntity from '../../nexora-backend/src/main/java/ai/nexora/entity/Conversation.java?raw';
 import userRepo from '../../nexora-backend/src/main/java/ai/nexora/repository/UserRepository.java?raw';
 import convRepo from '../../nexora-backend/src/main/java/ai/nexora/repository/ConversationRepository.java?raw';
-import jwtProvider from '../../nexora-backend/src/main/java/ai/nexora/security/JwtTokenProvider.java?raw';
-import jwtFilter from '../../nexora-backend/src/main/java/ai/nexora/security/JwtAuthenticationFilter.java?raw';
+import firebaseVerifier from '../../nexora-backend/src/main/java/ai/nexora/security/FirebaseAdminTokenVerifier.java?raw';
+import firebaseFilter from '../../nexora-backend/src/main/java/ai/nexora/security/FirebaseAuthenticationFilter.java?raw';
 import aesService from '../../nexora-backend/src/main/java/ai/nexora/security/AesEncryptionService.java?raw';
 import securityConfig from '../../nexora-backend/src/main/java/ai/nexora/config/SecurityConfig.java?raw';
 import authDtos from '../../nexora-backend/src/main/java/ai/nexora/dto/AuthDtos.java?raw';
 import globalEx from '../../nexora-backend/src/main/java/ai/nexora/exception/GlobalExceptionHandler.java?raw';
-import authService from '../../nexora-backend/src/main/java/ai/nexora/service/AuthService.java?raw';
+import userAccountService from '../../nexora-backend/src/main/java/ai/nexora/service/UserAccountService.java?raw';
 import authController from '../../nexora-backend/src/main/java/ai/nexora/controller/AuthController.java?raw';
-import authTest from '../../nexora-backend/src/test/java/ai/nexora/service/AuthServiceTest.java?raw';
+import firebaseFilterTest from '../../nexora-backend/src/test/java/ai/nexora/security/FirebaseAuthenticationFilterTest.java?raw';
 import aesTest from '../../nexora-backend/src/test/java/ai/nexora/security/AesEncryptionServiceTest.java?raw';
 
 interface BackendFile {
@@ -38,31 +39,32 @@ interface BackendFile {
 const BACKEND_FILES: BackendFile[] = [
   { path: 'nexora-backend/src/main/resources/db/migration/V1__init_schema.sql', label: 'V1__init_schema.sql', group: 'Setup & Flyway', description: 'Complete 17-table normalized MySQL 8 schema with PK/FK/UNIQUE/INDEX constraints.', content: v1Sql },
   { path: 'nexora-backend/src/main/resources/db/migration/V2__seed_roles_and_providers.sql', label: 'V2__seed_roles_and_providers.sql', group: 'Setup & Flyway', description: 'Seeds RBAC roles, official provider definitions, and initial model catalog (zero credentials).', content: v2Sql },
-  { path: 'nexora-backend/pom.xml', label: 'pom.xml', group: 'Setup & Flyway', description: 'Spring Boot 3.3.5, Java 21, Data JPA, Security, Flyway, MySQL 8, JJWT 0.12, OpenAPI, JUnit 5.', content: pomXml },
+  { path: 'nexora-backend/src/main/resources/db/migration/V4__firebase_auth_and_hardening.sql', label: 'V4__firebase_auth_and_hardening.sql', group: 'Setup & Flyway', description: 'Non-destructive migration adding Firebase UID mapping, DB quotas, audit logs, research sources, and optional providers.', content: v4Sql },
+  { path: 'nexora-backend/pom.xml', label: 'pom.xml', group: 'Setup & Flyway', description: 'Spring Boot 3.3.5, Java 21, Data JPA, Security, Flyway, MySQL 8, Firebase Admin SDK, OpenAPI, JUnit 5.', content: pomXml },
   { path: 'nexora-backend/src/main/resources/application.yml', label: 'application.yml', group: 'Setup & Flyway', description: 'Env-driven config, HikariCP pool, ddl-auto=validate, Flyway enabled, virtual threads.', content: appYml },
   { path: 'nexora-backend/docker-compose.yml', label: 'docker-compose.yml', group: 'Setup & Flyway', description: 'Local MySQL 8.0 service with persistent volume and healthcheck.', content: dockerCompose },
-  { path: 'nexora-backend/.env.example', label: '.env.example', group: 'Setup & Flyway', description: 'Placeholder template for DB, JWT, AES-256 master key, and CORS origins.', content: envExample },
+  { path: 'nexora-backend/.env.example', label: '.env.example', group: 'Setup & Flyway', description: 'Placeholder template for DB, Firebase Admin, AES-256 master key, optional providers, and research APIs.', content: envExample },
   { path: 'nexora-backend/src/main/java/ai/nexora/NexoraApplication.java', label: 'NexoraApplication.java', group: 'Setup & Flyway', description: 'Spring Boot main entry point.', content: mainApp },
 
-  { path: 'nexora-backend/src/main/java/ai/nexora/entity/User.java', label: 'User.java', group: 'Entities & Repos', description: 'Core account entity with BCrypt hash, reset token hash, and RBAC roles.', content: userEntity },
+  { path: 'nexora-backend/src/main/java/ai/nexora/entity/User.java', label: 'User.java', group: 'Entities & Repos', description: 'Core account entity mapped to Firebase UID with nullable password_hash and RBAC roles.', content: userEntity },
   { path: 'nexora-backend/src/main/java/ai/nexora/entity/Role.java', label: 'Role.java', group: 'Entities & Repos', description: 'RBAC role entity mapped to roles table.', content: roleEntity },
   { path: 'nexora-backend/src/main/java/ai/nexora/entity/Subscription.java', label: 'Subscription.java', group: 'Entities & Repos', description: 'Plan tier, daily request cap, and token budget per user.', content: subEntity },
   { path: 'nexora-backend/src/main/java/ai/nexora/entity/AiProvider.java', label: 'AiProvider.java', group: 'Entities & Repos', description: 'Provider metadata and health status.', content: providerEntity },
   { path: 'nexora-backend/src/main/java/ai/nexora/entity/UserProviderSetting.java', label: 'UserProviderSetting.java', group: 'Entities & Repos', description: 'Per-user encrypted BYOK key (ciphertext + random IV + last4 suffix).', content: upsEntity },
   { path: 'nexora-backend/src/main/java/ai/nexora/entity/Conversation.java', label: 'Conversation.java', group: 'Entities & Repos', description: 'Saved thread entity with soft-delete support.', content: convEntity },
-  { path: 'nexora-backend/src/main/java/ai/nexora/repository/UserRepository.java', label: 'UserRepository.java', group: 'Entities & Repos', description: 'Parameterized email and reset-token hash lookups.', content: userRepo },
+  { path: 'nexora-backend/src/main/java/ai/nexora/repository/UserRepository.java', label: 'UserRepository.java', group: 'Entities & Repos', description: 'Firebase UID and safe legacy email lookup queries.', content: userRepo },
   { path: 'nexora-backend/src/main/java/ai/nexora/repository/ConversationRepository.java', label: 'ConversationRepository.java', group: 'Entities & Repos', description: 'Ownership-scoped paginated conversation queries.', content: convRepo },
 
-  { path: 'nexora-backend/src/main/java/ai/nexora/security/JwtTokenProvider.java', label: 'JwtTokenProvider.java', group: 'Security & Auth', description: 'Signs & validates short-lived access tokens and refresh tokens with type checks.', content: jwtProvider },
-  { path: 'nexora-backend/src/main/java/ai/nexora/security/JwtAuthenticationFilter.java', label: 'JwtAuthenticationFilter.java', group: 'Security & Auth', description: 'Stateless Bearer JWT filter populating Spring Security context.', content: jwtFilter },
-  { path: 'nexora-backend/src/main/java/ai/nexora/security/AesEncryptionService.java', label: 'AesEncryptionService.java', group: 'Security & Auth', description: 'AES-256-GCM credential encryption with fresh 12-byte IV per save.', content: aesService },
-  { path: 'nexora-backend/src/main/java/ai/nexora/config/SecurityConfig.java', label: 'SecurityConfig.java', group: 'Security & Auth', description: 'Stateless filter chain, BCrypt(12), explicit CORS allowlist.', content: securityConfig },
-  { path: 'nexora-backend/src/main/java/ai/nexora/dto/AuthDtos.java', label: 'AuthDtos.java', group: 'Security & Auth', description: 'Bean-validated Java record DTOs for auth requests & responses.', content: authDtos },
-  { path: 'nexora-backend/src/main/java/ai/nexora/exception/GlobalExceptionHandler.java', label: 'GlobalExceptionHandler.java', group: 'Security & Auth', description: 'Sanitized RFC 7807 ProblemDetail responses without stack traces.', content: globalEx },
-  { path: 'nexora-backend/src/main/java/ai/nexora/service/AuthService.java', label: 'AuthService.java', group: 'Security & Auth', description: 'Transactional register, login, refresh, forgot/reset password logic.', content: authService },
-  { path: 'nexora-backend/src/main/java/ai/nexora/controller/AuthController.java', label: 'AuthController.java', group: 'Security & Auth', description: 'REST auth endpoints with HttpOnly/Partitioned refresh cookie and CSRF check.', content: authController },
+  { path: 'nexora-backend/src/main/java/ai/nexora/security/FirebaseAdminTokenVerifier.java', label: 'FirebaseAdminTokenVerifier.java', group: 'Security & Auth', description: 'Verifies Firebase ID tokens (signature, issuer, audience, expiry, optional revocation).', content: firebaseVerifier },
+  { path: 'nexora-backend/src/main/java/ai/nexora/security/FirebaseAuthenticationFilter.java', label: 'FirebaseAuthenticationFilter.java', group: 'Security & Auth', description: 'Stateless Bearer Firebase ID-token filter populating Spring Security context.', content: firebaseFilter },
+  { path: 'nexora-backend/src/main/java/ai/nexora/security/AesEncryptionService.java', label: 'AesEncryptionService.java', group: 'Security & Auth', description: 'AES-256-GCM credential encryption with optional blank startup key.', content: aesService },
+  { path: 'nexora-backend/src/main/java/ai/nexora/config/SecurityConfig.java', label: 'SecurityConfig.java', group: 'Security & Auth', description: 'Stateless filter chain with Firebase filter, rate limiter, strict headers, and minimal public allowlist.', content: securityConfig },
+  { path: 'nexora-backend/src/main/java/ai/nexora/dto/AuthDtos.java', label: 'AuthDtos.java', group: 'Security & Auth', description: 'Identity DTOs for Firebase-authenticated user profiles.', content: authDtos },
+  { path: 'nexora-backend/src/main/java/ai/nexora/exception/GlobalExceptionHandler.java', label: 'GlobalExceptionHandler.java', group: 'Security & Auth', description: 'Sanitized RFC 7807 ProblemDetail responses with correlation requestId.', content: globalEx },
+  { path: 'nexora-backend/src/main/java/ai/nexora/service/UserAccountService.java', label: 'UserAccountService.java', group: 'Security & Auth', description: 'Idempotent Firebase provisioning, safe legacy email linking, and anonymized deletion.', content: userAccountService },
+  { path: 'nexora-backend/src/main/java/ai/nexora/controller/AuthController.java', label: 'AuthController.java', group: 'Security & Auth', description: 'REST identity endpoints: GET /api/v1/auth/me and POST /api/v1/auth/sync.', content: authController },
 
-  { path: 'nexora-backend/src/test/java/ai/nexora/service/AuthServiceTest.java', label: 'AuthServiceTest.java', group: 'Tests', description: 'JUnit 5 + Mockito tests for register, duplicate email, and invalid login.', content: authTest },
+  { path: 'nexora-backend/src/test/java/ai/nexora/security/FirebaseAuthenticationFilterTest.java', label: 'FirebaseAuthenticationFilterTest.java', group: 'Tests', description: 'JUnit 5 + Mockito tests for valid, expired, locked, and absent Firebase tokens.', content: firebaseFilterTest },
   { path: 'nexora-backend/src/test/java/ai/nexora/security/AesEncryptionServiceTest.java', label: 'AesEncryptionServiceTest.java', group: 'Tests', description: 'Verifies unique IV generation and exact round-trip decryption.', content: aesTest },
 ];
 

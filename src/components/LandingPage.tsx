@@ -35,11 +35,6 @@ const PROVIDERS = [
     status: 'Live Free Tier',
     detail: 'Access free auto-routed open-weight models including Nemotron 3 Ultra and Lightning.',
   },
-  {
-    name: 'Ollama Local',
-    status: 'Optional Self-Hosted',
-    detail: 'Connect your own local Ollama instance for private Llama, Qwen, DeepSeek, or Mistral runs.',
-  },
 ];
 
 const HOW_IT_WORKS = [
@@ -169,7 +164,7 @@ export function LandingPage({
                 One Question. Multiple Minds. Better Decisions.
               </h1>
               <p className="text-base leading-relaxed text-slate-600 dark:text-slate-300 max-w-xl">
-                Send one prompt to Google Gemini, Groq, OpenRouter, and optional Ollama models simultaneously. Stream responses side by side, spot disagreements clearly, and sync your history securely with Google Sign-In.
+                Send one prompt to Google Gemini, Groq, and OpenRouter models simultaneously. Stream responses side by side, spot disagreements clearly, and sync your history securely across devices.
               </p>
               <div className="flex flex-wrap items-center gap-3 pt-1">
                 <button

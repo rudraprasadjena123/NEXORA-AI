@@ -2,7 +2,6 @@ import 'dotenv/config';
 import express, { type Request, type Response } from 'express';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import zlib from 'zlib';
 import { ModelRouter } from './server/ai/modelRouter';
 import { runBoundedDebate, runJudgeEvaluation } from './server/ai/judgeEngine';
 import { analyzeDocument } from './server/ai/documentService';
@@ -75,37 +74,6 @@ app.use((req, res, next) => {
       return;
     }
   }
-  next();
-});
-app.use('/api/v1', (req, res, next) => {
-  if (req.path === '/arena/stream') {
-    next();
-    return;
-  }
-  const acceptEncoding = String(req.headers['accept-encoding'] ?? '');
-  if (!acceptEncoding.includes('gzip')) {
-    next();
-    return;
-  }
-  const originalJson = res.json.bind(res);
-  res.json = ((body: unknown) => {
-    const serialized = JSON.stringify(body);
-    if (serialized.length < 1024 || res.headersSent) {
-      return originalJson(body);
-    }
-    zlib.gzip(Buffer.from(serialized, 'utf8'), (err, compressed) => {
-      if (err || res.headersSent) {
-        originalJson(body);
-        return;
-      }
-      res.setHeader('Content-Type', 'application/json; charset=utf-8');
-      res.setHeader('Content-Encoding', 'gzip');
-      res.setHeader('Vary', 'Accept-Encoding');
-      res.setHeader('Content-Length', String(compressed.length));
-      res.end(compressed);
-    });
-    return res;
-  }) as typeof res.json;
   next();
 });
 app.use('/api/v1/documents/analyze', express.json({ limit: '14mb' }));

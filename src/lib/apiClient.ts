@@ -1,5 +1,22 @@
-const rawBase = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.trim() ?? '';
-const API_BASE = rawBase.replace(/\/+$/, '');
+export function resolveApiBase(raw: string | undefined): string {
+  const trimmed = (raw ?? '').trim();
+  if (!trimmed) return '';
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+      return `${parsed.origin}${parsed.pathname}`.replace(/\/+$/, '');
+    }
+    return '';
+  } catch {
+    return '';
+  }
+}
+
+const rawEnvBase =
+  typeof import.meta !== 'undefined' && import.meta.env
+    ? (import.meta.env.VITE_API_BASE_URL as string | undefined)
+    : undefined;
+const API_BASE = resolveApiBase(rawEnvBase);
 
 let inMemoryAccessToken: string | null = null;
 

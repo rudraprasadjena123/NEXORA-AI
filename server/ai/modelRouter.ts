@@ -3,7 +3,6 @@ import { GroqProvider } from './groqProvider';
 import { OpenRouterProvider } from './openRouterProvider';
 import { OpenAiProvider } from './openAiProvider';
 import { AnthropicProvider } from './anthropicProvider';
-import { OllamaProvider } from './ollamaProvider';
 import type {
   AIProvider,
   ModelInfo,
@@ -74,12 +73,12 @@ export interface UsageLogEntry {
 const DAILY_LIMIT = 100;
 const DEFAULT_TIMEOUT_MS = 35_000;
 const GEMINI_TIMEOUT_MS = 95_000;
-const OLLAMA_TIMEOUT_MS = 60_000;
+const OPENROUTER_TIMEOUT_MS = 65_000;
 const MAX_LOGS = 200;
 const MAX_IDEMPOTENCY_ENTRIES = 100;
 const HEALTH_CACHE_TTL_MS = 15_000;
 const CIRCUIT_FAILURE_THRESHOLD = 3;
-const CIRCUIT_COOLDOWN_MS = 30_000;
+const CIRCUIT_COOLDOWN_MS = 15_000;
 
 interface CircuitState {
   consecutiveFailures: number;
@@ -105,7 +104,6 @@ export class ModelRouter {
       new OpenRouterProvider(),
       new OpenAiProvider(),
       new AnthropicProvider(),
-      new OllamaProvider(),
     ];
     for (const provider of this.providers) {
       for (const model of provider.listModels()) {
@@ -292,19 +290,18 @@ export class ModelRouter {
 
     if (configured.length > 0) {
       const healthyPool = configured.filter((m) => !this.isCircuitOpen(m.provider));
-      const pool = healthyPool.length > 0 ? healthyPool : configured;
+      const freeHealthy = healthyPool.filter((m) => m.tier !== 'api-key');
+      const pool = freeHealthy.length > 0 ? freeHealthy : healthyPool.length > 0 ? healthyPool : configured;
 
-      // Prioritize fast, reliable models first while keeping provider diversity
+      // Prioritize fast, reliable free-tier models while keeping provider diversity
       const FAST_PRIORITY = new Set([
         'gemini-3.5-flash-lite',
         'openai/gpt-oss-120b',
         'qwen/qwen3.8-27b',
         'openai/gpt-oss-20b',
         'openrouter/free',
+        'nvidia/nemotron-3-ultra-550b-a55b:free',
         'nvidia/nemotron-3.5-lightning:free',
-        'gpt-6-luna',
-        'gpt-6.1-terra',
-        'claude-haiku-5-5',
       ]);
       const byProvider = new Map<string, ModelInfo[]>();
       for (const model of pool) {
@@ -352,7 +349,7 @@ export class ModelRouter {
 
   private getTimeoutForProvider(providerKey: AIProvider['providerKey']): number {
     if (providerKey === 'gemini') return GEMINI_TIMEOUT_MS;
-    if (providerKey === 'ollama') return OLLAMA_TIMEOUT_MS;
+    if (providerKey === 'openrouter') return OPENROUTER_TIMEOUT_MS;
     return DEFAULT_TIMEOUT_MS;
   }
 

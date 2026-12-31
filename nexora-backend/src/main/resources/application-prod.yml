@@ -8,14 +8,19 @@ spring:
 
 server:
   forward-headers-strategy: framework
+  shutdown: graceful
   error:
     include-message: never
     include-stacktrace: never
 
 nexora:
+  firebase:
+    project-id: ${FIREBASE_PROJECT_ID}
   security:
-    cookie-secure: true
     cors-allowed-origins: ${CORS_ALLOWED_ORIGINS}
+    hsts-enabled: true
+  ai:
+    ollama-enabled: ${OLLAMA_ENABLED:false}
 
 springdoc:
   api-docs:

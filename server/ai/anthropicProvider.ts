@@ -106,26 +106,15 @@ export class AnthropicProvider implements AIProvider {
         }),
       });
 
-      if (res.status === 429) {
-        return {
-          modelId: modelMeta.id,
-          provider: this.providerKey,
-          modelDisplayName: modelMeta.displayName,
-          status: 'RATE_LIMITED',
-          errorCode: 'RATE_LIMITED',
-          errorMessage: 'Anthropic rate limit or quota reached. Try again shortly.',
-          latencyMs: Date.now() - start,
-        };
-      }
-
       if (!res.ok) {
+        const errInfo = await parseAnthropicError(res);
         return {
           modelId: modelMeta.id,
           provider: this.providerKey,
           modelDisplayName: modelMeta.displayName,
-          status: 'ERROR',
-          errorCode: `HTTP_${res.status}`,
-          errorMessage: `Anthropic returned HTTP ${res.status}. Verify ANTHROPIC_API_KEY and model access.`,
+          status: errInfo.status,
+          errorCode: errInfo.code,
+          errorMessage: errInfo.message,
           latencyMs: Date.now() - start,
         };
       }
@@ -231,16 +220,14 @@ export class AnthropicProvider implements AIProvider {
       });
 
       if (!res.ok || !res.body) {
+        const errInfo = await parseAnthropicError(res);
         return {
           modelId: modelMeta.id,
           provider: this.providerKey,
           modelDisplayName: modelMeta.displayName,
-          status: res.status === 429 ? 'RATE_LIMITED' : 'ERROR',
-          errorCode: res.status === 429 ? 'RATE_LIMITED' : `HTTP_${res.status}`,
-          errorMessage:
-            res.status === 429
-              ? 'Anthropic rate limit or quota reached. Try again shortly.'
-              : `Anthropic returned HTTP ${res.status}. Verify ANTHROPIC_API_KEY and model access.`,
+          status: errInfo.status,
+          errorCode: errInfo.code,
+          errorMessage: errInfo.message,
           latencyMs: Date.now() - start,
         };
       }
@@ -317,4 +304,47 @@ export class AnthropicProvider implements AIProvider {
       signal?.removeEventListener('abort', onExternalAbort);
     }
   }
+}
+
+async function parseAnthropicError(res: Response): Promise<{
+  status: ProviderResponse['status'];
+  code: string;
+  message: string;
+}> {
+  let errType = '';
+  let errMsg = '';
+  try {
+    const body = (await res.json()) as { error?: { type?: string; message?: string } };
+    errType = String(body.error?.type || '');
+    errMsg = String(body.error?.message || '').slice(0, 220);
+  } catch {
+    // ignore non-JSON body
+  }
+  const combined = `${errType} ${errMsg}`.toLowerCase();
+  if (combined.includes('credit balance') || combined.includes('too low') || combined.includes('billing')) {
+    return {
+      status: 'ERROR',
+      code: 'CREDITS_REQUIRED',
+      message: 'Anthropic API key has insufficient credit balance. Add credits on console.anthropic.com or use free-tier models.',
+    };
+  }
+  if (res.status === 429) {
+    return {
+      status: 'RATE_LIMITED',
+      code: 'RATE_LIMITED',
+      message: errMsg || 'Anthropic rate limit reached. Try again shortly.',
+    };
+  }
+  if (res.status === 401 || res.status === 403) {
+    return {
+      status: 'ERROR',
+      code: 'API_KEY_INVALID',
+      message: 'Anthropic API key was rejected. Check ANTHROPIC_API_KEY in Settings > Secrets.',
+    };
+  }
+  return {
+    status: 'ERROR',
+    code: `HTTP_${res.status}`,
+    message: errMsg || `Anthropic returned HTTP ${res.status}. Verify ANTHROPIC_API_KEY and model access.`,
+  };
 }

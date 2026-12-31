@@ -1,6 +1,7 @@
 import { useRef, useState, type ChangeEvent, type DragEvent, type FormEvent } from 'react';
 import { FileText, Loader2, UploadCloud, X } from 'lucide-react';
 import { apiFetch } from '../lib/apiClient';
+import { FormattedResponse } from './FormattedResponse';
 
 interface DocumentsViewProps {
   onDocumentAnalyzed?: (entry: { filename: string; mode: string; question: string; answer: string }) => void;
@@ -302,9 +303,7 @@ export function DocumentsView({ onDocumentAnalyzed, reopenedEntry }: DocumentsVi
                     Prompt: <span className="text-slate-700 dark:text-slate-300">{reopenedEntry.question}</span>
                   </p>
                 )}
-                <div className="text-sm leading-relaxed whitespace-pre-wrap text-slate-800 dark:text-slate-200">
-                  {displayedResult.answer}
-                </div>
+                <FormattedResponse content={displayedResult.answer} />
               </div>
             ) : (
               <p className="text-xs text-slate-500 dark:text-slate-400 py-8 text-center">

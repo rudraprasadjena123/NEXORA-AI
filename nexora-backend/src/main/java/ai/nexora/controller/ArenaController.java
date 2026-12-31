@@ -1,10 +1,21 @@
 package ai.nexora.controller;
 
 import ai.nexora.ai.provider.AIProvider;
+import ai.nexora.ai.provider.AIProvider.CancellationToken;
+import ai.nexora.ai.provider.AIProvider.ProviderRequest;
+import ai.nexora.ai.provider.AIProvider.StreamEvent;
 import ai.nexora.ai.router.ModelRouter;
+import ai.nexora.ai.router.ModelRouter.RoutingCriteria;
+import ai.nexora.dto.ApiDtos.ArenaRequest;
+import ai.nexora.entity.UsageLog;
+import ai.nexora.exception.GlobalExceptionHandler.ApiException;
+import ai.nexora.security.AuthenticatedUser;
+import ai.nexora.service.QuotaService;
+import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.core.Authentication;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
@@ -14,52 +25,45 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
+/**
+ * Multi-agent Arena controller containing zero provider-specific logic.
+ * Supports true concurrent token-by-token SSE streaming with client-disconnect cancellation.
+ */
 @RestController
 @RequestMapping("/api/v1/arena")
 public class ArenaController {
 
     private final ModelRouter modelRouter;
+    private final QuotaService quotaService;
     private final ExecutorService streamExecutor = Executors.newVirtualThreadPerTaskExecutor();
 
-    public ArenaController(ModelRouter modelRouter) {
+    public ArenaController(ModelRouter modelRouter, QuotaService quotaService) {
         this.modelRouter = modelRouter;
+        this.quotaService = quotaService;
     }
 
-    public record ArenaRequest(
-            String prompt,
-            String taskCategory,
-            List<String> modelIds,
-            Boolean autoRoute,
-            String idempotencyKey
-    ) {}
-
     @PostMapping("/ask")
-    public ResponseEntity<Map<String, Object>> ask(@RequestBody ArenaRequest req, Authentication auth) {
-        String prompt = req.prompt() == null ? "" : req.prompt().trim();
-        if (prompt.isEmpty() || prompt.length() > 8000) {
-            return ResponseEntity.badRequest().body(Map.of("error", "Prompt must be between 1 and 8,000 characters."));
-        }
-        String task = (req.taskCategory() == null || req.taskCategory().isBlank()) ? "general" : req.taskCategory();
-        List<String> targets = Boolean.TRUE.equals(req.autoRoute()) || req.modelIds() == null || req.modelIds().isEmpty()
-                ? modelRouter.selectModelsForTask(task)
-                : req.modelIds().stream().filter(id -> modelRouter.findProviderForModel(id).isPresent()).limit(4).toList();
+    public ResponseEntity<Map<String, Object>> ask(
+            @Valid @RequestBody ArenaRequest req,
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+        requirePrincipal(principal);
 
+        String prompt = req.prompt().trim();
+        String task = (req.taskCategory() == null || req.taskCategory().isBlank()) ? "general" : req.taskCategory().trim();
+        boolean fallback = Boolean.TRUE.equals(req.fallbackEnabled());
+        List<String> targets = resolveTargets(req, task);
         if (targets.isEmpty()) {
-            return ResponseEntity.badRequest().body(Map.of("error", "Select at least one supported AI model."));
+            throw new ApiException(HttpStatus.BAD_REQUEST, "No configured AI models are available for this request.");
         }
 
-        String userKey = auth != null ? auth.getName() : "anonymous";
-        int dailyUsed;
-        try {
-            dailyUsed = modelRouter.consumeQuota(userKey, targets.size());
-        } catch (IllegalStateException ex) {
-            return ResponseEntity.status(429).body(Map.of("error", "Daily request quota reached."));
-        }
+        int dailyUsed = quotaService.consumeQuota(principal.userId(), targets.size());
+        int dailyLimit = quotaService.resolveDailyLimit(principal.userId());
 
         List<CompletableFuture<AIProvider.ProviderResponse>> futures =
-                modelRouter.dispatchByModelIds(targets, prompt, null, 60);
+                modelRouter.dispatchByModelIds(targets, prompt, null, 65, fallback, CancellationToken.none());
         List<Map<String, Object>> responses = futures.stream()
                 .map(CompletableFuture::join)
+                .peek(r -> logResponse(principal.userId(), UsageLog.RequestType.ARENA, r))
                 .map(this::toFrontendResponse)
                 .toList();
 
@@ -70,60 +74,100 @@ public class ArenaController {
                 "responses", responses,
                 "partialFailure", partialFailure,
                 "dailyUsed", dailyUsed,
-                "dailyLimit", modelRouter.getDailyLimit()
+                "dailyLimit", dailyLimit
         ));
     }
 
     @PostMapping(path = "/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
-    public SseEmitter stream(@RequestBody ArenaRequest req, Authentication auth) {
+    public SseEmitter stream(
+            @Valid @RequestBody ArenaRequest req,
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+        requirePrincipal(principal);
+
         SseEmitter emitter = new SseEmitter(120_000L);
-        String prompt = req.prompt() == null ? "" : req.prompt().trim();
-        String userKey = auth != null ? auth.getName() : "anonymous";
+        CancellationToken cancellation = new CancellationToken();
+        // Cancel ALL upstream provider HTTP sockets when the client disconnects or SSE times out
+        emitter.onCompletion(cancellation::cancel);
+        emitter.onTimeout(cancellation::cancel);
+        emitter.onError(ignored -> cancellation.cancel());
+
+        String userId = principal.userId();
+        String prompt = req.prompt().trim();
+        String task = (req.taskCategory() == null || req.taskCategory().isBlank()) ? "general" : req.taskCategory().trim();
+        boolean requireVision = Boolean.TRUE.equals(req.requireVision());
+        boolean enableFallback = req.fallbackEnabled() == null || Boolean.TRUE.equals(req.fallbackEnabled());
 
         streamExecutor.submit(() -> {
             try {
-                if (prompt.isEmpty() || prompt.length() > 8000) {
-                    sendSafe(emitter, Map.of("type", "error", "error", "Prompt must be between 1 and 8,000 characters."));
+                List<String> targets = resolveTargets(req, task);
+                if (targets.isEmpty()) {
+                    sendSafe(emitter, Map.of("type", "error", "error", "No configured AI models are available."));
                     emitter.complete();
                     return;
                 }
-                String task = (req.taskCategory() == null || req.taskCategory().isBlank()) ? "general" : req.taskCategory();
-                List<String> targets = Boolean.TRUE.equals(req.autoRoute()) || req.modelIds() == null || req.modelIds().isEmpty()
-                        ? modelRouter.selectModelsForTask(task)
-                        : req.modelIds().stream().filter(id -> modelRouter.findProviderForModel(id).isPresent()).limit(4).toList();
 
-                int dailyUsed = modelRouter.consumeQuota(userKey, targets.size());
+                int dailyUsed = quotaService.consumeQuota(userId, targets.size());
+                int dailyLimit = quotaService.resolveDailyLimit(userId);
                 sendSafe(emitter, Map.of(
                         "type", "meta",
                         "taskCategory", task,
                         "routedModels", targets,
+                        "maxAgents", modelRouter.getMaxAgents(),
                         "dailyUsed", dailyUsed,
-                        "dailyLimit", modelRouter.getDailyLimit()
+                        "dailyLimit", dailyLimit
                 ));
 
-                List<Map<String, Object>> completed = Collections.synchronizedList(new ArrayList<>());
-                List<CompletableFuture<Void>> tasks = targets.stream().map(modelId ->
-                        CompletableFuture.runAsync(() -> {
-                            AIProvider provider = modelRouter.findProviderForModel(modelId).orElseThrow();
-                            sendSafe(emitter, Map.of(
-                                    "type", "model.start",
-                                    "modelId", modelId,
-                                    "provider", provider.providerKey(),
-                                    "modelDisplayName", resolveDisplayName(provider, modelId)
-                            ));
-                            AIProvider.ProviderResponse resp = provider.generate(
-                                    new AIProvider.ProviderRequest(modelId, prompt, null, 60)
-                            ).join();
-                            Map<String, Object> mapped = toFrontendResponse(resp);
-                            if ("SUCCESS".equals(resp.status()) && resp.text() != null) {
-                                sendSafe(emitter, Map.of("type", "model.delta", "modelId", modelId, "chunk", resp.text()));
-                            }
-                            sendSafe(emitter, Map.of("type", "model.done", "response", mapped));
-                            completed.add(mapped);
-                        }, streamExecutor)
-                ).toList();
+                ProviderRequest template = new ProviderRequest(
+                        "", prompt, null, 65, null, null, requireVision, cancellation);
 
-                CompletableFuture.allOf(tasks.toArray(new CompletableFuture[0])).join();
+                List<CompletableFuture<AIProvider.ProviderResponse>> streamTasks =
+                        modelRouter.streamByModelIds(targets, template, enableFallback, event -> {
+                            switch (event) {
+                                case StreamEvent.Start s -> sendSafe(emitter, Map.of(
+                                        "type", "model.start",
+                                        "modelId", s.modelCode(),
+                                        "provider", s.providerKey(),
+                                        "modelDisplayName", s.modelDisplayName()
+                                ));
+                                case StreamEvent.Delta d -> sendSafe(emitter, Map.of(
+                                        "type", "model.delta",
+                                        "modelId", d.modelCode(),
+                                        "provider", d.providerKey(),
+                                        "chunk", d.chunk()
+                                ));
+                                case StreamEvent.Usage u -> sendSafe(emitter, Map.of(
+                                        "type", "model.usage",
+                                        "modelId", u.modelCode(),
+                                        "provider", u.providerKey(),
+                                        "inputTokens", u.usage().inputTokens() == null ? 0 : u.usage().inputTokens(),
+                                        "outputTokens", u.usage().outputTokens() == null ? 0 : u.usage().outputTokens()
+                                ));
+                                case StreamEvent.Done done -> sendSafe(emitter, Map.of(
+                                        "type", "model.done",
+                                        "response", toFrontendResponse(done.response())
+                                ));
+                                case StreamEvent.Error err -> {
+                                    Map<String, Object> errPayload = new LinkedHashMap<>();
+                                    errPayload.put("type", "model.error");
+                                    errPayload.put("modelId", err.modelCode());
+                                    errPayload.put("provider", err.providerKey());
+                                    errPayload.put("errorCode", err.errorCode());
+                                    errPayload.put("errorMessage", err.errorMessage());
+                                    errPayload.put("retryable", err.retryable());
+                                    if (err.partialText() != null && !err.partialText().isEmpty()) {
+                                        errPayload.put("partialText", err.partialText());
+                                    }
+                                    sendSafe(emitter, errPayload);
+                                }
+                            }
+                        });
+
+                List<Map<String, Object>> completed = streamTasks.stream()
+                        .map(CompletableFuture::join)
+                        .peek(r -> logResponse(userId, UsageLog.RequestType.ARENA, r))
+                        .map(this::toFrontendResponse)
+                        .toList();
+
                 boolean partialFailure = completed.stream().anyMatch(r -> !"SUCCESS".equals(r.get("status")));
                 sendSafe(emitter, Map.of(
                         "type", "complete",
@@ -133,9 +177,12 @@ public class ArenaController {
                                 "responses", completed,
                                 "partialFailure", partialFailure,
                                 "dailyUsed", dailyUsed,
-                                "dailyLimit", modelRouter.getDailyLimit()
+                                "dailyLimit", dailyLimit
                         )
                 ));
+                emitter.complete();
+            } catch (ApiException ex) {
+                sendSafe(emitter, Map.of("type", "error", "error", ex.getMessage()));
                 emitter.complete();
             } catch (Exception ex) {
                 sendSafe(emitter, Map.of("type", "error", "error", "Unable to stream Arena responses."));
@@ -145,25 +192,53 @@ public class ArenaController {
         return emitter;
     }
 
+    private List<String> resolveTargets(ArenaRequest req, String task) {
+        int desired = req.maxAgents() != null
+                ? req.maxAgents()
+                : (req.modelIds() != null && !req.modelIds().isEmpty() ? req.modelIds().size() : Math.min(3, modelRouter.getMaxAgents()));
+        List<String> userSelected = (Boolean.TRUE.equals(req.autoRoute()) || req.modelIds() == null)
+                ? List.of()
+                : req.modelIds();
+        RoutingCriteria criteria = new RoutingCriteria(
+                task,
+                Boolean.TRUE.equals(req.requireVision()),
+                0,
+                desired,
+                userSelected,
+                false
+        );
+        return modelRouter.selectModels(criteria);
+    }
+
+    private void logResponse(String userId, UsageLog.RequestType type, AIProvider.ProviderResponse r) {
+        UsageLog.Outcome outcome = switch (r.status()) {
+            case "SUCCESS" -> UsageLog.Outcome.SUCCESS;
+            case "TIMEOUT" -> UsageLog.Outcome.TIMEOUT;
+            case "RATE_LIMITED" -> UsageLog.Outcome.RATE_LIMITED;
+            default -> UsageLog.Outcome.ERROR;
+        };
+        quotaService.logUsage(
+                userId, r.providerKey(), r.modelCode(), type, outcome,
+                r.inputTokens(), r.outputTokens(), r.latencyMs(), r.errorCode());
+    }
+
+    private void requirePrincipal(AuthenticatedUser principal) {
+        if (principal == null || principal.userId() == null) {
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "Authentication is required.");
+        }
+    }
+
     private synchronized void sendSafe(SseEmitter emitter, Object payload) {
         try {
             emitter.send(SseEmitter.event().data(payload));
         } catch (IOException ignored) {
-            // Client disconnected cleanly
+            // Client disconnected; onCompletion/onError triggers upstream CancellationToken
         }
     }
 
-    private String resolveDisplayName(AIProvider provider, String modelId) {
-        return provider.listModels().stream()
-                .filter(m -> m.modelCode().equals(modelId))
-                .map(AIProvider.ModelMetadata::displayName)
-                .findFirst()
-                .orElse(modelId);
-    }
-
     private Map<String, Object> toFrontendResponse(AIProvider.ProviderResponse r) {
-        String displayName = modelRouter.getProvider(r.providerKey())
-                .map(p -> resolveDisplayName(p, r.modelCode()))
+        String displayName = modelRouter.findModelMetadata(r.modelCode())
+                .map(AIProvider.ModelMetadata::displayName)
                 .orElse(r.modelCode());
         Map<String, Object> map = new LinkedHashMap<>();
         map.put("modelId", r.modelCode());
@@ -174,6 +249,10 @@ public class ArenaController {
         if (r.errorCode() != null) map.put("errorCode", r.errorCode());
         if (r.errorMessage() != null) map.put("errorMessage", r.errorMessage());
         map.put("latencyMs", r.latencyMs());
+        map.put("retryable", r.retryable());
+        map.put("partialResponse", r.partialResponse());
+        map.put("fallbackUsed", r.fallbackUsed());
+        if (r.timeToFirstTokenMs() != null) map.put("timeToFirstTokenMs", r.timeToFirstTokenMs());
         if (r.inputTokens() != null) map.put("inputTokens", r.inputTokens());
         if (r.outputTokens() != null) map.put("outputTokens", r.outputTokens());
         return map;

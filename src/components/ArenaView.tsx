@@ -13,6 +13,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { apiFetch } from '../lib/apiClient';
+import { FormattedResponse } from './FormattedResponse';
 
 type TaskCategory =
   | 'general'
@@ -169,48 +170,86 @@ export function ArenaView({ defaultTaskCategory = 'general', onResultReady, onOp
     };
   }, []);
 
-  const loadProviders = async (forceRefresh = false) => {
+  const safeReadJson = async (res: Response): Promise<{ ok: boolean; data: Record<string, unknown> | null }> => {
+    const text = await res.text();
+    if (!text) return { ok: false, data: null };
+    try {
+      return { ok: true, data: JSON.parse(text) as Record<string, unknown> };
+    } catch {
+      return { ok: false, data: null };
+    }
+  };
+
+  const loadProviders = async (forceRefresh = false, attempt = 0): Promise<void> => {
     setLoadingProviders(true);
-    setProviderError(null);
+    if (attempt === 0) setProviderError(null);
     try {
       const res = await apiFetch(forceRefresh ? '/api/v1/providers?refresh=true' : '/api/v1/providers');
-      if (!res.ok) throw new Error('Failed to load providers');
-      const data = (await res.json()) as {
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status}`);
+      }
+      const parsed = await safeReadJson(res);
+      if (!parsed.ok || !parsed.data || !Array.isArray(parsed.data.providers)) {
+        throw new Error('Invalid JSON response from server');
+      }
+      const data = parsed.data as unknown as {
         providers: ProviderHealth[];
         usage: { used: number; limit: number };
       };
       setProviders(data.providers);
-      setUsage(data.usage);
+      if (data.usage) setUsage(data.usage);
+      setProviderError(null);
+      const liveFree = data.providers
+        .flatMap((p) => p.models)
+        .filter((m) => m.configured && m.tier !== 'api-key')
+        .map((m) => m.id);
       const liveConfigured = data.providers
         .flatMap((p) => p.models)
         .filter((m) => m.configured)
         .map((m) => m.id);
-      if (liveConfigured.length > 0) {
+      const defaultPool = liveFree.length > 0 ? liveFree : liveConfigured;
+      if (defaultPool.length > 0) {
         setSelectedModels((prev) => {
-          const validPrev = prev.filter((id) => liveConfigured.includes(id));
-          return validPrev.length >= 2 ? validPrev : liveConfigured.slice(0, 3);
+          const validPrev = prev.filter((id) => defaultPool.includes(id));
+          return validPrev.length >= 2 ? validPrev : defaultPool.slice(0, 3);
         });
       }
-    } catch {
-      setProviderError('Unable to reach backend /api/v1/providers endpoint.');
+    } catch (err) {
+      if (attempt < 2) {
+        const delayMs = attempt === 0 ? 600 : 1500;
+        await new Promise((r) => setTimeout(r, delayMs));
+        return loadProviders(forceRefresh, attempt + 1);
+      }
+      const reason = err instanceof Error && err.message ? err.message : 'network error';
+      setProviderError(`Unable to reach backend /api/v1/providers (${reason}). Click Refresh to retry.`);
     } finally {
       setLoadingProviders(false);
     }
   };
 
   useEffect(() => {
-    loadProviders();
+    void loadProviders();
   }, []);
 
   const allModels = providers.flatMap((p) => p.models);
-  const activeModels = allModels.filter((m) => m.configured);
-  const optionalModels = allModels.filter((m) => !m.configured);
+  const activeModels = allModels.filter((m) => m.configured && m.tier !== 'api-key');
+  const optionalModels = allModels.filter((m) => !m.configured || m.tier === 'api-key');
+
+  const MAX_MANUAL_MODELS = 4;
 
   const toggleModel = (id: string) => {
     setAutoRoute(false);
-    setSelectedModels((prev) =>
-      prev.includes(id) ? prev.filter((m) => m !== id) : [...prev, id]
-    );
+    if (selectedModels.includes(id)) {
+      setAskError(null);
+      setSelectedModels((prev) => prev.filter((m) => m !== id));
+      return;
+    }
+    if (selectedModels.length >= MAX_MANUAL_MODELS) {
+      setAskError(`You can compare up to ${MAX_MANUAL_MODELS} models at once. Deselect one to pick another.`);
+      return;
+    }
+    setAskError(null);
+    setSelectedModels((prev) => [...prev, id]);
   };
 
   const handleStopStream = () => {
@@ -229,12 +268,17 @@ export function ArenaView({ defaultTaskCategory = 'general', onResultReady, onOp
         idempotencyKey: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
       }),
     });
-    const data = await res.json();
+    const parsed = await safeReadJson(res);
     if (!res.ok) {
-      setAskError(data?.error || 'Request failed.');
+      const serverErr = parsed.data && typeof parsed.data.error === 'string' ? parsed.data.error : null;
+      setAskError(serverErr || `Arena request failed (HTTP ${res.status}).`);
       return;
     }
-    const typed = data as ArenaAskResult;
+    if (!parsed.ok || !parsed.data || !Array.isArray(parsed.data.responses)) {
+      setAskError('Received an unexpected response from the backend. Please retry.');
+      return;
+    }
+    const typed = parsed.data as unknown as ArenaAskResult;
     setResult(typed);
     setUsage({ used: typed.dailyUsed, limit: typed.dailyLimit });
     onResultReady?.(trimmed, typed.responses);
@@ -445,8 +489,10 @@ export function ArenaView({ defaultTaskCategory = 'general', onResultReady, onOp
       } else if (!receivedAnyEvent) {
         try {
           await runNonStreamingFallback(trimmed);
-        } catch {
-          setAskError('Network error while calling Arena endpoint.');
+        } catch (fallbackErr) {
+          const reason =
+            fallbackErr instanceof Error && fallbackErr.message ? ` (${fallbackErr.message})` : '';
+          setAskError(`Network error while calling Arena endpoint${reason}.`);
         }
       } else {
         setAskError('Stream interrupted. Partial responses were preserved.');
@@ -478,9 +524,10 @@ export function ArenaView({ defaultTaskCategory = 'general', onResultReady, onOp
           modelIds: [modelId],
         }),
       });
-      const data = await res.json();
-      if (res.ok && data.responses?.[0]) {
-        const updatedResp = data.responses[0] as ProviderResponse;
+      const parsed = await safeReadJson(res);
+      const data = parsed.data as unknown as ArenaAskResult | null;
+      if (res.ok && data?.responses?.[0]) {
+        const updatedResp = data.responses[0];
         const next: ArenaAskResult = result
           ? {
               ...result,
@@ -489,11 +536,19 @@ export function ArenaView({ defaultTaskCategory = 'general', onResultReady, onOp
               ),
               dailyUsed: data.dailyUsed,
             }
-          : (data as ArenaAskResult);
+          : data;
         setResult(next);
         setUsage({ used: data.dailyUsed, limit: data.dailyLimit });
         onResultReady?.(lastPrompt, next.responses);
+      } else {
+        setAskError(
+          parsed.data && typeof parsed.data.error === 'string'
+            ? parsed.data.error
+            : `Unable to regenerate model (HTTP ${res.status}).`
+        );
       }
+    } catch {
+      setAskError('Network error while regenerating model response.');
     } finally {
       setRegeneratingModel(null);
     }
@@ -515,10 +570,11 @@ export function ArenaView({ defaultTaskCategory = 'general', onResultReady, onOp
           modelIds: failedIds,
         }),
       });
-      const data = await res.json();
-      if (res.ok && Array.isArray(data.responses)) {
+      const parsed = await safeReadJson(res);
+      const data = parsed.data as unknown as ArenaAskResult | null;
+      if (res.ok && data && Array.isArray(data.responses)) {
         const updatedById = new Map<string, ProviderResponse>();
-        for (const r of data.responses as ProviderResponse[]) {
+        for (const r of data.responses) {
           updatedById.set(r.modelId, r);
         }
         const merged = result.responses.map((r) => updatedById.get(r.modelId) ?? r);
@@ -532,7 +588,15 @@ export function ArenaView({ defaultTaskCategory = 'general', onResultReady, onOp
         setResult(next);
         setUsage({ used: data.dailyUsed, limit: data.dailyLimit });
         onResultReady?.(lastPrompt, merged);
+      } else {
+        setAskError(
+          parsed.data && typeof parsed.data.error === 'string'
+            ? parsed.data.error
+            : `Retry failed (HTTP ${res.status}).`
+        );
       }
+    } catch {
+      setAskError('Network error while retrying failed models.');
     } finally {
       setRetryingFailed(false);
     }
@@ -559,7 +623,7 @@ export function ArenaView({ defaultTaskCategory = 'general', onResultReady, onOp
             Ask Once. Compare Side by Side.
           </h1>
           <p className="text-sm text-slate-600 dark:text-slate-300">
-            Streams parallel responses from Gemini, Groq, OpenRouter, OpenAI, Anthropic, and Ollama with partial-failure preservation and daily quota enforcement.
+            Streams parallel responses from Gemini, Groq, OpenRouter, OpenAI, and Anthropic with partial-failure preservation and daily quota enforcement.
           </p>
         </div>
         <div className="text-xs text-slate-500 dark:text-slate-400 tabular-nums shrink-0">
@@ -633,7 +697,9 @@ export function ArenaView({ defaultTaskCategory = 'general', onResultReady, onOp
           <div className="lg:col-span-8 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-xs font-medium text-slate-600 dark:text-slate-400">
-                Target Models ({activeModels.length} ready now · {optionalModels.length} unconfigured)
+                {autoRoute
+                  ? `Smart Router picks 3 fast models (from ${activeModels.length} free ready)`
+                  : `Selected ${selectedModels.length} / ${MAX_MANUAL_MODELS} max (${activeModels.length} free ready)`}
               </span>
               <div className="flex items-center gap-2">
                 {activeModels.length > 0 && (
@@ -641,7 +707,26 @@ export function ArenaView({ defaultTaskCategory = 'general', onResultReady, onOp
                     type="button"
                     onClick={() => {
                       setAutoRoute(false);
-                      setSelectedModels(activeModels.slice(0, 4).map((m) => m.id));
+                      const byProvider = new Map<string, ModelInfo[]>();
+                      for (const m of activeModels) {
+                        const list = byProvider.get(m.provider) ?? [];
+                        list.push(m);
+                        byProvider.set(m.provider, list);
+                      }
+                      const picked: string[] = [];
+                      let round = 0;
+                      while (picked.length < 4 && picked.length < activeModels.length) {
+                        let added = false;
+                        for (const list of byProvider.values()) {
+                          if (list[round] && picked.length < 4) {
+                            picked.push(list[round].id);
+                            added = true;
+                          }
+                        }
+                        if (!added) break;
+                        round += 1;
+                      }
+                      setSelectedModels(picked);
                     }}
                     className="text-xs font-medium px-2.5 py-1 rounded-md border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
                   >
@@ -663,32 +748,39 @@ export function ArenaView({ defaultTaskCategory = 'general', onResultReady, onOp
             </div>
 
             {activeModels.length > 0 && (
-              <div className="flex flex-wrap gap-2">
-                {activeModels.map((m) => {
-                  const selected = autoRoute || selectedModels.includes(m.id);
-                  return (
-                    <button
-                      key={m.id}
-                      type="button"
-                      onClick={() => toggleModel(m.id)}
-                      className={`px-3 py-1.5 text-xs rounded-md border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                        selected
-                          ? 'border-indigo-500 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 font-medium'
-                          : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-300 hover:border-slate-400'
-                      }`}
-                    >
-                      {m.displayName}
-                      {m.speedHint ? ` · ${m.speedHint}` : ''}
-                    </button>
-                  );
-                })}
+              <div className="space-y-2">
+                {autoRoute && (
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Smart Router automatically runs 1 fast model per provider (Gemini, Groq, OpenRouter). Click any model below to choose up to {MAX_MANUAL_MODELS} manually.
+                  </p>
+                )}
+                <div className="flex flex-wrap gap-2">
+                  {activeModels.map((m) => {
+                    const selected = !autoRoute && selectedModels.includes(m.id);
+                    return (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => toggleModel(m.id)}
+                        className={`px-3 py-1.5 text-xs rounded-md border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                          selected
+                            ? 'border-indigo-500 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 font-medium'
+                            : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-300 hover:border-slate-400'
+                        }`}
+                      >
+                        {m.displayName}
+                        {m.speedHint ? ` · ${m.speedHint}` : ''}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             )}
 
             {optionalModels.length > 0 && (
               <details className="text-xs">
                 <summary className="cursor-pointer text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 select-none">
-                  Additional providers & local models ({optionalModels.length}: OpenAI, Anthropic, Ollama)
+                  Additional API-key models ({optionalModels.length}: OpenAI, Anthropic)
                 </summary>
                 <div className="flex flex-wrap gap-2 mt-2">
                   {optionalModels.map((m) => {
@@ -788,21 +880,36 @@ export function ArenaView({ defaultTaskCategory = 'general', onResultReady, onOp
 
           {/* Mobile segmented tab switcher */}
           {result.responses.length > 1 && (
-            <div className="flex md:hidden items-center gap-1 p-1 rounded-lg bg-slate-200/70 dark:bg-slate-800/80 overflow-x-auto">
-              {result.responses.map((resp, idx) => (
-                <button
-                  key={resp.modelId}
-                  type="button"
-                  onClick={() => setMobileTabIdx(idx)}
-                  className={`px-3 py-1.5 text-xs font-medium rounded-md whitespace-nowrap shrink-0 cursor-pointer ${
-                    mobileTabIdx === idx
-                      ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs'
-                      : 'text-slate-600 dark:text-slate-400'
-                  }`}
-                >
-                  {resp.modelDisplayName}
-                </button>
-              ))}
+            <div className="md:hidden space-y-1.5">
+              <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                All {result.responses.length} responses ({result.responses.filter((r) => !streamingModels[r.modelId] && r.status === 'SUCCESS').length} done) — tap a model tab to switch:
+              </p>
+              <div className="flex items-center gap-1 p-1 rounded-lg bg-slate-200/70 dark:bg-slate-800/80 overflow-x-auto">
+                {result.responses.map((resp, idx) => {
+                  const isStreaming = Boolean(streamingModels[resp.modelId]);
+                  return (
+                    <button
+                      key={resp.modelId}
+                      type="button"
+                      onClick={() => setMobileTabIdx(idx)}
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md whitespace-nowrap shrink-0 cursor-pointer ${
+                        mobileTabIdx === idx
+                          ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs'
+                          : 'text-slate-600 dark:text-slate-400'
+                      }`}
+                    >
+                      {isStreaming ? (
+                        <Loader2 className="w-3 h-3 animate-spin text-indigo-500" />
+                      ) : resp.status === 'SUCCESS' ? (
+                        <CheckCircle2 className="w-3 h-3 text-emerald-500" />
+                      ) : (
+                        <AlertTriangle className="w-3 h-3 text-amber-500" />
+                      )}
+                      {resp.modelDisplayName}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           )}
 
@@ -820,7 +927,7 @@ export function ArenaView({ defaultTaskCategory = 'general', onResultReady, onOp
               return (
                 <article
                   key={resp.modelId}
-                  className={`${hiddenOnMobile ? 'hidden md:flex' : 'flex'} flex-col rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 overflow-hidden`}
+                  className={`${hiddenOnMobile ? 'hidden md:flex' : 'flex'} min-w-0 flex-col rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 overflow-hidden`}
                 >
                   <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
                     <div className="min-w-0">
@@ -871,26 +978,16 @@ export function ArenaView({ defaultTaskCategory = 'general', onResultReady, onOp
 
                   <div className="p-4 flex-1 text-sm leading-relaxed">
                     {streamingModels[resp.modelId] ? (
-                      <div className="whitespace-pre-wrap text-slate-800 dark:text-slate-200">
-                        {resp.text ? (
-                          <>
-                            {resp.text}
-                            <span
-                              className="inline-block w-1.5 h-4 ml-0.5 align-middle bg-indigo-600 dark:bg-indigo-400 animate-pulse"
-                              aria-hidden="true"
-                            />
-                          </>
-                        ) : (
-                          <span className="inline-flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
-                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                            Waiting for first token...
-                          </span>
-                        )}
-                      </div>
+                      resp.text ? (
+                        <FormattedResponse content={resp.text} streaming />
+                      ) : (
+                        <span className="inline-flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          Waiting for first token...
+                        </span>
+                      )
                     ) : resp.status === 'SUCCESS' && resp.text ? (
-                      <div className="whitespace-pre-wrap text-slate-800 dark:text-slate-200">
-                        {resp.text}
-                      </div>
+                      <FormattedResponse content={resp.text} />
                     ) : (
                       <div className="space-y-2 text-xs text-slate-600 dark:text-slate-400">
                         <div className="inline-flex items-center gap-1.5 font-semibold text-amber-700 dark:text-amber-400">

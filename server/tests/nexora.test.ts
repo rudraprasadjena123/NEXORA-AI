@@ -9,6 +9,7 @@ import {
 import { extractJsonObject, runJudgeEvaluation } from '../ai/judgeEngine';
 import { ModelRouter } from '../ai/modelRouter';
 import { SlidingWindowRateLimiter } from '../middleware/rateLimiter';
+import { resolveApiBase } from '../../src/lib/apiClient';
 
 describe('Document Service Security & Chunking', () => {
   it('sanitizes path traversal and special characters from filenames', () => {
@@ -132,20 +133,19 @@ describe('ModelRouter Quota, Validation & Idempotency', () => {
     assert.equal(router.getDailyUsage().used, 100);
   });
 
-  it('registers models across Gemini, Groq, OpenRouter, OpenAI, Anthropic, and Ollama with no stubs', async () => {
+  it('registers models across Gemini, Groq, OpenRouter, OpenAI, and Anthropic with no stubs', async () => {
     const router = new ModelRouter();
     const models = router.listAllModels();
-    assert.equal(models.length, 20);
+    assert.equal(models.length, 16);
     assert.ok(models.some((m) => m.id === 'gemini-3.5-flash-lite'));
     assert.ok(models.some((m) => m.id === 'gemini-4-hydrogen'));
     assert.ok(models.some((m) => m.id === 'openrouter/free'));
     assert.ok(models.some((m) => m.id === 'openai/gpt-oss-120b'));
     assert.ok(models.some((m) => m.id === 'gpt-6.2-sol'));
     assert.ok(models.some((m) => m.id === 'claude-sonnet-5-6'));
-    assert.ok(models.some((m) => m.id === 'deepseek-r1:8b'));
 
     const healthList = await router.getProviderHealthList();
-    assert.equal(healthList.length, 6);
+    assert.equal(healthList.length, 5);
     assert.ok(healthList.every((p) => !p.displayName.includes('Stub')));
   });
 
@@ -180,51 +180,63 @@ describe('ModelRouter Quota, Validation & Idempotency', () => {
   });
 
   it('deduplicates repeated requests sharing an idempotency key', async () => {
-    const router = new ModelRouter();
-    const first = await router.askArena({
-      prompt: 'Test dedupe',
-      taskCategory: 'general',
-      modelIds: ['llama3.2:latest'],
-      idempotencyKey: 'key-123',
-    });
-    const second = await router.askArena({
-      prompt: 'Test dedupe',
-      taskCategory: 'general',
-      modelIds: ['llama3.2:latest'],
-      idempotencyKey: 'key-123',
-    });
+    const prevKey = process.env.ANTHROPIC_API_KEY;
+    delete process.env.ANTHROPIC_API_KEY;
+    try {
+      const router = new ModelRouter();
+      const first = await router.askArena({
+        prompt: 'Test dedupe',
+        taskCategory: 'general',
+        modelIds: ['claude-sonnet-5-6'],
+        idempotencyKey: 'key-123',
+      });
+      const second = await router.askArena({
+        prompt: 'Test dedupe',
+        taskCategory: 'general',
+        modelIds: ['claude-sonnet-5-6'],
+        idempotencyKey: 'key-123',
+      });
 
-    assert.equal(first.deduplicated, undefined);
-    assert.equal(second.deduplicated, true);
-    assert.equal(router.getIdempotencyCacheSize(), 1);
-    assert.equal(router.getDailyUsage().used, 1);
+      assert.equal(first.deduplicated, undefined);
+      assert.equal(second.deduplicated, true);
+      assert.equal(router.getIdempotencyCacheSize(), 1);
+      assert.equal(router.getDailyUsage().used, 1);
+    } finally {
+      if (prevKey !== undefined) process.env.ANTHROPIC_API_KEY = prevKey;
+    }
   });
 
   it('emits structured SSE events from streamArena and rejects unknown models', async () => {
-    const router = new ModelRouter();
-    await assert.rejects(
-      () =>
-        router.streamArena(
-          { prompt: 'Stream test', taskCategory: 'general', modelIds: ['invalid-model'] },
-          () => {}
-        ),
-      /NO_VALID_MODELS_SELECTED/
-    );
+    const prevKey = process.env.ANTHROPIC_API_KEY;
+    delete process.env.ANTHROPIC_API_KEY;
+    try {
+      const router = new ModelRouter();
+      await assert.rejects(
+        () =>
+          router.streamArena(
+            { prompt: 'Stream test', taskCategory: 'general', modelIds: ['invalid-model'] },
+            () => {}
+          ),
+        /NO_VALID_MODELS_SELECTED/
+      );
 
-    const events: string[] = [];
-    const result = await router.streamArena(
-      { prompt: 'Stream unconfigured local', taskCategory: 'general', modelIds: ['llama3.2:latest'] },
-      (evt) => {
-        events.push(evt.type);
-      }
-    );
+      const events: string[] = [];
+      const result = await router.streamArena(
+        { prompt: 'Stream unconfigured provider', taskCategory: 'general', modelIds: ['claude-sonnet-5-6'] },
+        (evt) => {
+          events.push(evt.type);
+        }
+      );
 
-    assert.equal(events[0], 'meta');
-    assert.ok(events.includes('model.start'));
-    assert.ok(events.includes('model.done'));
-    assert.equal(events[events.length - 1], 'complete');
-    assert.equal(result.responses.length, 1);
-    assert.equal(result.responses[0].status, 'UNCONFIGURED');
+      assert.equal(events[0], 'meta');
+      assert.ok(events.includes('model.start'));
+      assert.ok(events.includes('model.done'));
+      assert.equal(events[events.length - 1], 'complete');
+      assert.equal(result.responses.length, 1);
+      assert.equal(result.responses[0].status, 'UNCONFIGURED');
+    } finally {
+      if (prevKey !== undefined) process.env.ANTHROPIC_API_KEY = prevKey;
+    }
   });
 
   it('opens circuit breaker after repeated transient failures and resets on success', () => {
@@ -285,8 +297,8 @@ describe('ModelRouter Quota, Validation & Idempotency', () => {
 
     const first = await router.getProviderHealthList();
     const second = await router.getProviderHealthList();
-    assert.equal(first.length, 6);
-    assert.equal(second.length, 6);
+    assert.equal(first.length, 5);
+    assert.equal(second.length, 5);
   });
 });
 
@@ -307,3 +319,21 @@ describe('SlidingWindowRateLimiter', () => {
     assert.equal(limiter.check('1.2.3.4', 1100).allowed, true);
   });
 });
+
+describe('apiClient resolveApiBase', () => {
+  it('falls back to same-origin for empty or non-URL placeholder values', () => {
+    assert.equal(resolveApiBase(undefined), '');
+    assert.equal(resolveApiBase(''), '');
+    assert.equal(resolveApiBase('   '), '');
+    assert.equal(resolveApiBase('no value'), '');
+    assert.equal(resolveApiBase('javascript:alert(1)'), '');
+    assert.equal(resolveApiBase('ftp://example.com'), '');
+  });
+
+  it('normalizes valid http and https backend URLs without trailing slashes', () => {
+    assert.equal(resolveApiBase('https://api.example.com/'), 'https://api.example.com');
+    assert.equal(resolveApiBase('https://api.example.com/nexora///'), 'https://api.example.com/nexora');
+    assert.equal(resolveApiBase(' http://127.0.0.1:8080/ '), 'http://127.0.0.1:8080');
+  });
+});
+

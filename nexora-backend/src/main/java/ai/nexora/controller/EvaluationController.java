@@ -3,8 +3,16 @@ package ai.nexora.controller;
 import ai.nexora.ai.judge.AiJudgeEngine;
 import ai.nexora.ai.provider.AIProvider;
 import ai.nexora.ai.router.ModelRouter;
+import ai.nexora.entity.UsageLog;
+import ai.nexora.exception.GlobalExceptionHandler.ApiException;
+import ai.nexora.security.AuthenticatedUser;
+import ai.nexora.service.QuotaService;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.core.Authentication;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.*;
@@ -15,28 +23,42 @@ public class EvaluationController {
 
     private final ModelRouter modelRouter;
     private final AiJudgeEngine judgeEngine;
+    private final QuotaService quotaService;
 
-    public EvaluationController(ModelRouter modelRouter, AiJudgeEngine judgeEngine) {
+    public EvaluationController(
+            ModelRouter modelRouter,
+            AiJudgeEngine judgeEngine,
+            QuotaService quotaService) {
         this.modelRouter = modelRouter;
         this.judgeEngine = judgeEngine;
+        this.quotaService = quotaService;
     }
 
     public record ResponseItem(String modelId, String provider, String status, String text) {}
-    public record JudgeRequest(String question, List<ResponseItem> responses, String judgeModelId) {}
+    public record JudgeRequest(
+            @NotBlank String question,
+            @NotEmpty List<ResponseItem> responses,
+            String judgeModelId
+    ) {}
 
     @PostMapping("/evaluations/judge")
-    public ResponseEntity<Map<String, Object>> evaluate(@RequestBody JudgeRequest req, Authentication auth) {
-        if (req.question() == null || req.question().isBlank() || req.responses() == null || req.responses().isEmpty()) {
-            return ResponseEntity.badRequest().body(Map.of("error", "Question and at least one model response are required."));
+    public ResponseEntity<Map<String, Object>> evaluate(
+            @Valid @RequestBody JudgeRequest req,
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+        if (principal == null || principal.userId() == null) {
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "Authentication is required.");
         }
+
         String judgeModel = (req.judgeModelId() == null || req.judgeModelId().isBlank())
                 ? "gemini-3.5-flash-lite"
-                : req.judgeModelId();
-        Optional<AIProvider> judgeProviderOpt = modelRouter.findProviderForModel(judgeModel);
+                : req.judgeModelId().trim();
+        Optional<AIProvider> judgeProviderOpt = modelRouter.findProviderForModel(judgeModel)
+                .filter(AIProvider::isConfigured);
         if (judgeProviderOpt.isEmpty()) {
-            return ResponseEntity.badRequest().body(Map.of("error", "Selected judge model is not supported."));
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Selected judge model is not configured.");
         }
-        modelRouter.consumeQuota(auth != null ? auth.getName() : "anonymous", 1);
+
+        quotaService.consumeQuota(principal.userId(), 1);
 
         List<AIProvider.ProviderResponse> converted = req.responses().stream()
                 .map(r -> new AIProvider.ProviderResponse(
@@ -44,9 +66,15 @@ public class EvaluationController {
                 ))
                 .toList();
 
+        AIProvider judgeProvider = judgeProviderOpt.get();
         AIProvider.ProviderResponse verdict = judgeEngine
-                .evaluate(judgeProviderOpt.get(), judgeModel, req.question(), converted, 60)
+                .evaluate(judgeProvider, judgeModel, req.question(), converted, 65)
                 .join();
+
+        UsageLog.Outcome outcome = "SUCCESS".equals(verdict.status()) ? UsageLog.Outcome.SUCCESS : UsageLog.Outcome.ERROR;
+        quotaService.logUsage(principal.userId(), judgeProvider.providerKey(), judgeModel,
+                UsageLog.RequestType.JUDGE, outcome, verdict.inputTokens(), verdict.outputTokens(),
+                verdict.latencyMs(), verdict.errorCode());
 
         return ResponseEntity.ok(Map.of(
                 "evaluation", Map.of(

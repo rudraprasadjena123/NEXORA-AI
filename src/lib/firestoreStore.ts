@@ -198,7 +198,11 @@ export async function ensureUserProfile(
     }
 
     const dayKey = todayKey();
-    const displayName = clampStr(user.displayName || user.email?.split('@')[0], MAX_DISPLAY_NAME, 'NEXORA User');
+    const displayName = clampStr(
+      user.displayName || user.email?.split('@')[0],
+      MAX_DISPLAY_NAME,
+      'NEXORA User'
+    );
     const email = clampStr(user.email, 255, 'user@nexora.ai');
     const payload: Record<string, unknown> = {
       uid: user.uid,

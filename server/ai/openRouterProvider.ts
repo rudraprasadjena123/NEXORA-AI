@@ -300,17 +300,20 @@ export class OpenRouterProvider implements AIProvider {
     } catch (err) {
       const aborted = signal?.aborted;
       const isAbort = err instanceof Error && err.name === 'AbortError';
+      const hasPartial = Boolean(fullText.trim());
       return {
         modelId: modelMeta.id,
         provider: this.providerKey,
         modelDisplayName: modelMeta.displayName,
-        status: aborted && fullText.trim() ? 'SUCCESS' : isAbort ? 'TIMEOUT' : 'ERROR',
-        text: aborted && fullText.trim() ? fullText.trim() : undefined,
-        errorCode: aborted ? 'ABORTED' : isAbort ? 'TIMEOUT' : 'NETWORK_ERROR',
-        errorMessage: aborted
+        status: hasPartial ? 'SUCCESS' : isAbort ? 'TIMEOUT' : 'ERROR',
+        text: hasPartial ? fullText.trim() : undefined,
+        errorCode: hasPartial ? undefined : aborted ? 'ABORTED' : isAbort ? 'TIMEOUT' : 'NETWORK_ERROR',
+        errorMessage: hasPartial
+          ? undefined
+          : aborted
           ? 'Stream stopped by user.'
           : isAbort
-          ? `OpenRouter request timed out after ${Math.round(request.timeoutMs / 1000)}s.`
+          ? `OpenRouter free-tier model timed out after ${Math.round(request.timeoutMs / 1000)}s (upstream queue/load). Try running fewer OpenRouter models at once or use openrouter/free.`
           : 'Unable to reach OpenRouter API.',
         latencyMs: Date.now() - start,
       };

@@ -1,4 +1,4 @@
-export type ProviderKey = 'gemini' | 'groq' | 'openrouter' | 'ollama' | 'openai' | 'anthropic';
+export type ProviderKey = 'gemini' | 'groq' | 'openrouter' | 'openai' | 'anthropic';
 
 export type TaskCategory =
   | 'general'

@@ -1,26 +1,33 @@
 package ai.nexora.ai.provider;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
-import org.springframework.web.client.RestClient;
 
-import java.util.ArrayList;
+import java.net.http.HttpRequest;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.CompletableFuture;
 
 @Component
-public class OpenAiProvider implements AIProvider {
+public class OpenAiProvider extends AbstractHttpAIProvider {
+
+    public static final String DEFAULT_BASE_URL = "https://api.openai.com/v1";
 
     private final String apiKey;
-    private final RestClient restClient;
+    private final String baseUrl;
 
-    public OpenAiProvider(@Value("${nexora.ai.openai-api-key:}") String apiKey) {
+    @Autowired
+    public OpenAiProvider(
+            @Value("${nexora.ai.openai-api-key:}") String apiKey,
+            @Value("${nexora.ai.openai-base-url:" + DEFAULT_BASE_URL + "}") String baseUrl,
+            ProviderReliabilityConfig reliability) {
+        super(reliability);
         this.apiKey = apiKey == null ? "" : apiKey.trim();
-        this.restClient = RestClient.builder()
-                .baseUrl("https://api.openai.com/v1")
-                .build();
+        this.baseUrl = normalizeBaseUrl(baseUrl, DEFAULT_BASE_URL);
+    }
+
+    public OpenAiProvider(String apiKey, String baseUrl) {
+        this(apiKey, baseUrl, ProviderReliabilityConfig.defaults());
     }
 
     @Override
@@ -32,59 +39,65 @@ public class OpenAiProvider implements AIProvider {
     @Override
     public List<ModelMetadata> listModels() {
         List<String> allTasks = List.of("general", "coding", "education", "writing", "summarization", "reasoning");
+        List<String> visionTasks = List.of("general", "coding", "education", "writing", "summarization", "reasoning", "vision");
         return List.of(
-                new ModelMetadata("gpt-6.2-sol", "GPT-6.2 Sol (OpenAI)", 1_000_000, allTasks),
-                new ModelMetadata("gpt-6.1-terra", "GPT-6.1 Terra (OpenAI)", 1_000_000, allTasks),
-                new ModelMetadata("gpt-6-luna", "GPT-6 Luna (OpenAI)", 1_000_000, allTasks)
+                new ModelMetadata("gpt-6.2-sol", "GPT-6.2 Sol (OpenAI)", 1_000_000, visionTasks,
+                        true, true, true, "medium", "gpt-6.2-sol"),
+                new ModelMetadata("gpt-6.1-terra", "GPT-6.1 Terra (OpenAI)", 1_000_000, visionTasks,
+                        true, true, true, "low", "gpt-6.1-terra"),
+                new ModelMetadata("gpt-6-luna", "GPT-6 Luna (OpenAI)", 1_000_000, allTasks,
+                        false, true, false, "low", "gpt-6-luna")
         );
     }
 
     @Override
     public ProviderHealth checkAvailability() {
-        return isConfigured()
-                ? new ProviderHealth(providerKey(), "HEALTHY", "Server-side OPENAI_API_KEY configured (3 GPT-6 models active).")
-                : new ProviderHealth(providerKey(), "UNCONFIGURED", "OPENAI_API_KEY is not set.");
+        return buildHealth(isConfigured(), true,
+                "Server-side OPENAI_API_KEY configured.",
+                "OPENAI_API_KEY is not set.");
     }
 
     @Override
-    public CompletableFuture<ProviderResponse> generate(ProviderRequest request) {
-        return CompletableFuture.supplyAsync(() -> {
-            long start = System.currentTimeMillis();
-            if (!isConfigured()) {
-                return new ProviderResponse(providerKey(), request.modelCode(), "UNCONFIGURED",
-                        null, "OPENAI_KEY_MISSING", "OPENAI_API_KEY is not configured.", 0, null, null);
-            }
-            try {
-                List<Map<String, String>> messages = new ArrayList<>();
-                if (request.systemInstruction() != null && !request.systemInstruction().isBlank()) {
-                    messages.add(Map.of("role", "system", "content", request.systemInstruction()));
-                }
-                messages.add(Map.of("role", "user", "content", request.prompt()));
+    protected HttpRequest buildGenerateRequest(ProviderRequest request) throws Exception {
+        return basePost(baseUrl + "/chat/completions", request)
+                .header("Authorization", "Bearer " + apiKey)
+                .POST(HttpRequest.BodyPublishers.ofString(toJson(OpenAiCompatibleSupport.buildChatBody(request, false, false))))
+                .build();
+    }
 
-                @SuppressWarnings("unchecked")
-                Map<String, Object> resp = restClient.post()
-                        .uri("/chat/completions")
-                        .header("Authorization", "Bearer " + apiKey)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .body(Map.of("model", request.modelCode(), "messages", messages))
-                        .retrieve()
-                        .body(Map.class);
+    @Override
+    protected HttpRequest buildStreamRequest(ProviderRequest request) throws Exception {
+        return basePost(baseUrl + "/chat/completions", request)
+                .header("Authorization", "Bearer " + apiKey)
+                .header("Accept", "text/event-stream")
+                .POST(HttpRequest.BodyPublishers.ofString(toJson(OpenAiCompatibleSupport.buildChatBody(request, true, true))))
+                .build();
+    }
 
-                String text = GroqProvider.extractOpenAiText(resp);
-                if (text == null || text.isBlank()) {
-                    return new ProviderResponse(providerKey(), request.modelCode(), "ERROR",
-                            null, "EMPTY_RESPONSE", "OpenAI returned an empty response.",
-                            System.currentTimeMillis() - start, null, null);
-                }
-                Integer inTok = GroqProvider.extractNestedInt(resp, "usage", "prompt_tokens");
-                Integer outTok = GroqProvider.extractNestedInt(resp, "usage", "completion_tokens");
-                return new ProviderResponse(providerKey(), request.modelCode(), "SUCCESS",
-                        text.trim(), null, null, System.currentTimeMillis() - start, inTok, outTok);
-            } catch (Exception ex) {
-                return new ProviderResponse(providerKey(), request.modelCode(), "ERROR",
-                        null, "UPSTREAM_ERROR", "OpenAI request failed.",
-                        System.currentTimeMillis() - start, null, null);
+    @Override
+    protected boolean isNdjsonStream() { return false; }
+
+    @Override
+    protected ProviderResponse parseGenerateResponse(ProviderRequest request, String body, long latencyMs) {
+        try {
+            Map<String, Object> resp = parseJsonMap(body);
+            String text = OpenAiCompatibleSupport.extractText(resp);
+            if (text == null || text.isBlank()) {
+                return errorResponse(request.modelCode(), "ERROR", ProviderErrorCode.EMPTY_RESPONSE,
+                        "OpenAI returned an empty response.", false, latencyMs);
             }
-        });
+            Integer inTok = OpenAiCompatibleSupport.extractNestedInt(resp, "usage", "prompt_tokens");
+            Integer outTok = OpenAiCompatibleSupport.extractNestedInt(resp, "usage", "completion_tokens");
+            return new ProviderResponse(providerKey(), request.modelCode(), "SUCCESS",
+                    text.trim(), null, null, latencyMs, inTok, outTok);
+        } catch (Exception ex) {
+            return errorResponse(request.modelCode(), "ERROR", ProviderErrorCode.MALFORMED_RESPONSE,
+                    "OpenAI returned malformed JSON.", false, latencyMs);
+        }
+    }
+
+    @Override
+    protected boolean handleStreamChunk(String eventName, String data, SseStreamReader.ChunkSink sink) throws Exception {
+        return OpenAiCompatibleSupport.handleSseChunk(parseJsonMap(data), sink);
     }
 }

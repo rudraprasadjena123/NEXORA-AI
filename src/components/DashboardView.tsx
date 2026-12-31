@@ -8,7 +8,6 @@ interface DashboardViewProps {
 const PROVIDER_SLOTS = [
   { name: 'Google Gemini', state: 'Awaiting Phase 4 adapter', note: 'Gemini 2.5 Flash & Pro mapped in Flyway V2' },
   { name: 'Groq Cloud', state: 'Awaiting Phase 4 adapter', note: 'Llama 3.3 70B Versatile mapped in Flyway V2' },
-  { name: 'Ollama Local', state: 'Awaiting Phase 4 adapter', note: 'Local endpoint http://localhost:11434' },
 ];
 
 export function DashboardView({ userName, onNavigate }: DashboardViewProps) {
@@ -42,7 +41,7 @@ export function DashboardView({ userName, onNavigate }: DashboardViewProps) {
           { label: 'Daily Request Limit', value: '0 / 50', meta: 'FREE tier default' },
           { label: 'Saved Conversations', value: '0', meta: 'Empty workspace' },
           { label: 'Uploaded Documents', value: '0', meta: 'Activates in Phase 6' },
-          { label: 'Active AI Providers', value: '0 / 3', meta: 'Activates in Phase 4' },
+          { label: 'Active AI Providers', value: '0 / 2', meta: 'Activates in Phase 4' },
         ].map((card) => (
           <div
             key={card.label}
@@ -99,7 +98,7 @@ export function DashboardView({ userName, onNavigate }: DashboardViewProps) {
               No saved comparisons yet
             </p>
             <p className="text-xs text-slate-500 dark:text-slate-400 max-w-sm mx-auto">
-              Once Gemini, Groq, and Ollama adapters are wired in Phase 4, your side-by-side AI Arena threads will appear here.
+              Once Gemini and Groq adapters are wired in Phase 4, your side-by-side AI Arena threads will appear here.
             </p>
           </div>
         </section>

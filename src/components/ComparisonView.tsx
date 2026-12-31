@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import type { ProviderResponse } from './ArenaView';
 import { apiFetch } from '../lib/apiClient';
+import { FormattedResponse } from './FormattedResponse';
 
 export interface DisagreementItem {
   topic: string;
@@ -90,18 +91,20 @@ export function ComparisonView({
         (
           data: {
             providers?: {
-              models: { id: string; displayName: string; configured: boolean }[];
+              models: { id: string; displayName: string; configured: boolean; tier?: string }[];
             }[];
           } | null
         ) => {
           if (!data?.providers) return;
-          const active = data.providers
+          const allConfigured = data.providers
             .flatMap((p) => p.models)
-            .filter((m) => m.configured)
-            .map((m) => ({
-              id: m.id,
-              label: `${m.displayName}${m.id === 'gemini-3.5-flash-lite' ? ' (Fastest Judge)' : ''}`,
-            }));
+            .filter((m) => m.configured);
+          const freeConfigured = allConfigured.filter((m) => m.tier !== 'api-key');
+          const pool = freeConfigured.length > 0 ? freeConfigured : allConfigured;
+          const active = pool.map((m) => ({
+            id: m.id,
+            label: `${m.displayName}${m.id === 'gemini-3.5-flash-lite' ? ' (Fastest Judge)' : ''}`,
+          }));
           if (active.length > 0) setJudgeModels(active);
         }
       )
@@ -285,9 +288,7 @@ export function ComparisonView({
                     {r.latencyMs.toLocaleString()} ms
                   </span>
                 </div>
-                <p className="text-xs leading-relaxed whitespace-pre-wrap text-slate-700 dark:text-slate-300">
-                  {r.text || r.errorMessage}
-                </p>
+                <FormattedResponse content={r.text || r.errorMessage || ''} compact />
               </article>
             ))}
           </div>
@@ -313,9 +314,7 @@ export function ComparisonView({
                 Judge: {activeEval.judgeModelName} · {activeEval.latencyMs.toLocaleString()} ms
               </span>
             </div>
-            <p className="text-sm leading-relaxed whitespace-pre-wrap text-slate-800 dark:text-slate-200">
-              {activeEval.consolidatedAnswer}
-            </p>
+            <FormattedResponse content={activeEval.consolidatedAnswer} />
             <div className="border-t border-slate-200 dark:border-slate-800 pt-3 text-xs text-slate-600 dark:text-slate-400">
               <strong className="text-slate-800 dark:text-slate-200">Uncertainty & Verification Notes: </strong>
               {activeEval.uncertaintyNotes}
