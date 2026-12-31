@@ -44,6 +44,11 @@ jobs:
           java-version: '21'
           cache: maven
 
+      - name: Verify Docker
+        run: |
+          docker version
+          docker info --format 'ServerVersion={{.ServerVersion}}'
+
       - name: Run Maven test suite
         run: mvn -f nexora-backend/pom.xml -B test
 
