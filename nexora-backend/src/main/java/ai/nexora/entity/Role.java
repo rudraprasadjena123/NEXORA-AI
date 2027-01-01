@@ -1,6 +1,8 @@
 package ai.nexora.entity;
 
 import jakarta.persistence.*;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 import java.time.Instant;
 
 @Entity
@@ -9,6 +11,7 @@ public class Role {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @JdbcTypeCode(SqlTypes.TINYINT)
     private Integer id;
 
     @Column(name = "name", nullable = false, unique = true, length = 50)

@@ -28,15 +28,18 @@ public class AgentExecution {
     @Column(name = "parent_execution_id", length = 36)
     private String parentExecutionId;
 
+    @JdbcTypeCode(SqlTypes.TINYINT)
     @Column(name = "agent_slot", nullable = false)
     private short agentSlot;
 
     @Column(name = "role_key", length = 32, nullable = false)
     private String roleKey;
 
+    @JdbcTypeCode(SqlTypes.TINYINT)
     @Column(name = "stage_index", nullable = false)
     private short stageIndex;
 
+    @JdbcTypeCode(SqlTypes.TINYINT)
     @Column(name = "round_number", nullable = false)
     private short roundNumber;
 
@@ -85,6 +88,7 @@ public class AgentExecution {
     @Column(name = "fallback_used", nullable = false)
     private boolean fallbackUsed = false;
 
+    @JdbcTypeCode(SqlTypes.TINYINT)
     @Column(name = "retry_count", nullable = false)
     private short retryCount = 0;
 

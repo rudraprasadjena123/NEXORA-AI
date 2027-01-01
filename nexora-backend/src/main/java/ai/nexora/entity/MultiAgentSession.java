@@ -48,6 +48,7 @@ public class MultiAgentSession {
     @Column(name = "status", nullable = false)
     private Status status = Status.PLANNING;
 
+    @JdbcTypeCode(SqlTypes.TINYINT)
     @Column(name = "requested_agents", nullable = false)
     private short requestedAgents;
 
@@ -57,9 +58,11 @@ public class MultiAgentSession {
     @Column(name = "calls_executed", nullable = false)
     private int callsExecuted = 0;
 
+    @JdbcTypeCode(SqlTypes.TINYINT)
     @Column(name = "max_rounds", nullable = false)
     private short maxRounds;
 
+    @JdbcTypeCode(SqlTypes.TINYINT)
     @Column(name = "rounds_executed", nullable = false)
     private short roundsExecuted = 0;
 

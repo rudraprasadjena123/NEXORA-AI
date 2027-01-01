@@ -31,6 +31,7 @@ public class UserProviderSetting {
     @Column(name = "key_iv", length = 16)
     private byte[] keyIv;
 
+    @JdbcTypeCode(SqlTypes.SMALLINT)
     @Column(name = "key_version", nullable = false)
     private int keyVersion = 1;
 

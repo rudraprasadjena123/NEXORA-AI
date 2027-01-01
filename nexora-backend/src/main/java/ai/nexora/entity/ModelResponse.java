@@ -26,6 +26,7 @@ public class ModelResponse {
     @Column(name = "model_id", length = 36, nullable = false)
     private String modelId;
 
+    @JdbcTypeCode(SqlTypes.TINYINT)
     @Column(name = "round_number", nullable = false)
     private short roundNumber = 1;
 
