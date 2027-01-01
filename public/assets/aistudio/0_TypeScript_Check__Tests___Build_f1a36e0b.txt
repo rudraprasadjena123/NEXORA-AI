@@ -1,0 +1,572 @@
+﻿2027-01-01T13:30:12.3647576Z Current runner version: '2.338.2'
+2027-01-01T13:30:12.3663756Z ##[group]Runner Image Provisioner
+2027-01-01T13:30:12.3664487Z Hosted Compute Agent
+2027-01-01T13:30:12.3664909Z Version: 20261207.648
+2027-01-01T13:30:12.3665374Z Commit: 28fb6ac5947595b6550f32bd231881ac121b6eb5
+2027-01-01T13:30:12.3665887Z Build Date: 2026-12-07T12:11:09Z
+2027-01-01T13:30:12.3666354Z Worker ID: {09624365-a6b3-4486-9334-d796552a84a1}
+2027-01-01T13:30:12.3666921Z Region: us-west-2
+2027-01-01T13:30:12.3667329Z Cloud: AWS
+2027-01-01T13:30:12.3667703Z ##[endgroup]
+2027-01-01T13:30:12.3668577Z ##[group]Operating System
+2027-01-01T13:30:12.3669019Z Ubuntu
+2027-01-01T13:30:12.3669687Z 26.04.1
+2027-01-01T13:30:12.3670062Z LTS
+2027-01-01T13:30:12.3670433Z ##[endgroup]
+2027-01-01T13:30:12.3670831Z ##[group]Runner Image
+2027-01-01T13:30:12.3671255Z Image: ubuntu-26.04
+2027-01-01T13:30:12.3671659Z Version: 20261214.36.1
+2027-01-01T13:30:12.3672565Z Included Software: https://github.com/actions/runner-images/blob/ubuntu26/20261214.36/images/ubuntu/Ubuntu2604-Readme.md
+2027-01-01T13:30:12.3673636Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261214.36
+2027-01-01T13:30:12.3674309Z ##[endgroup]
+2027-01-01T13:30:12.3675191Z ##[group]GITHUB_TOKEN Permissions
+2027-01-01T13:30:12.3676680Z Contents: read
+2027-01-01T13:30:12.3677153Z Metadata: read
+2027-01-01T13:30:12.3677548Z Packages: read
+2027-01-01T13:30:12.3678169Z ##[endgroup]
+2027-01-01T13:30:12.3680034Z Secret source: Actions
+2027-01-01T13:30:12.3680662Z Cache mode: write
+2027-01-01T13:30:12.3681175Z Prepare workflow directory
+2027-01-01T13:30:12.3901475Z Prepare all required actions
+2027-01-01T13:30:12.3951272Z Getting action download info
+2027-01-01T13:30:12.7638335Z Download action repository 'actions/checkout@v4' (SHA:11d5960a326750d5838078e36cf38b85af677262)
+2027-01-01T13:30:13.7598712Z Download action repository 'actions/setup-node@v4' (SHA:49933ea5288caeca8642d1e84afbd3f7d6820020)
+2027-01-01T13:30:13.9552448Z Complete job name: TypeScript Check, Tests & Build
+2027-01-01T13:30:14.0277854Z ##[group]Run actions/checkout@v4
+2027-01-01T13:30:14.0278960Z with:
+2027-01-01T13:30:14.0280098Z   repository: rudraprasadjena123/NEXORA-AI
+2027-01-01T13:30:14.0287405Z   token: ***
+2027-01-01T13:30:14.0288248Z   ssh-strict: true
+2027-01-01T13:30:14.0289031Z   ssh-user: git
+2027-01-01T13:30:14.0290014Z   persist-credentials: true
+2027-01-01T13:30:14.0290921Z   clean: true
+2027-01-01T13:30:14.0291856Z   sparse-checkout-cone-mode: true
+2027-01-01T13:30:14.0292827Z   fetch-depth: 1
+2027-01-01T13:30:14.0293616Z   fetch-tags: false
+2027-01-01T13:30:14.0294452Z   show-progress: true
+2027-01-01T13:30:14.0295319Z   lfs: false
+2027-01-01T13:30:14.0296070Z   submodules: false
+2027-01-01T13:30:14.0296924Z   set-safe-directory: true
+2027-01-01T13:30:14.0297821Z   allow-unsafe-pr-checkout: false
+2027-01-01T13:30:14.0298967Z ##[endgroup]
+2027-01-01T13:30:14.1077621Z Syncing repository: rudraprasadjena123/NEXORA-AI
+2027-01-01T13:30:14.1081365Z ##[group]Getting Git version info
+2027-01-01T13:30:14.1083309Z Working directory is '/home/runner/work/NEXORA-AI/NEXORA-AI'
+2027-01-01T13:30:14.1085785Z [command]/usr/bin/git version
+2027-01-01T13:30:14.1087049Z git version 2.56.1
+2027-01-01T13:30:14.1100526Z ##[endgroup]
+2027-01-01T13:30:14.1110334Z Temporarily overriding HOME='/home/runner/work/_temp/59f5302c-04e0-48a4-80cd-d11da9a05be5' before making global git config changes
+2027-01-01T13:30:14.1113749Z Adding repository directory to the temporary git global config as a safe directory
+2027-01-01T13:30:14.1118223Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/NEXORA-AI/NEXORA-AI
+2027-01-01T13:30:14.1193528Z Deleting the contents of '/home/runner/work/NEXORA-AI/NEXORA-AI'
+2027-01-01T13:30:14.1196662Z ##[group]Initializing the repository
+2027-01-01T13:30:14.1198801Z [command]/usr/bin/git init /home/runner/work/NEXORA-AI/NEXORA-AI
+2027-01-01T13:30:14.2245433Z hint: Using 'master' as the name for the initial branch. This default branch name
+2027-01-01T13:30:14.2247270Z hint: will change to "main" in Git 3.0. To configure the initial branch name
+2027-01-01T13:30:14.2249088Z hint: to use in all of your new repositories, which will suppress this warning,
+2027-01-01T13:30:14.2250609Z hint: call:
+2027-01-01T13:30:14.2251548Z hint:
+2027-01-01T13:30:14.2252515Z hint: 	git config --global init.defaultBranch <name>
+2027-01-01T13:30:14.2254134Z hint:
+2027-01-01T13:30:14.2255276Z hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+2027-01-01T13:30:14.2256861Z hint: 'development'. The just-created branch can be renamed via this command:
+2027-01-01T13:30:14.2258133Z hint:
+2027-01-01T13:30:14.2258916Z hint: 	git branch -m <name>
+2027-01-01T13:30:14.2259921Z hint:
+2027-01-01T13:30:14.2261010Z hint: Disable this message with "git config set advice.defaultBranchName false"
+2027-01-01T13:30:14.2267252Z Initialized empty Git repository in /home/runner/work/NEXORA-AI/NEXORA-AI/.git/
+2027-01-01T13:30:14.2275721Z [command]/usr/bin/git remote add origin https://github.com/rudraprasadjena123/NEXORA-AI
+2027-01-01T13:30:14.2331730Z ##[endgroup]
+2027-01-01T13:30:14.2333405Z ##[group]Disabling automatic garbage collection
+2027-01-01T13:30:14.2334577Z [command]/usr/bin/git config --local gc.auto 0
+2027-01-01T13:30:14.2354256Z ##[endgroup]
+2027-01-01T13:30:14.2355629Z ##[group]Setting up auth
+2027-01-01T13:30:14.2358095Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2027-01-01T13:30:14.2380078Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2027-01-01T13:30:14.5535783Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2027-01-01T13:30:14.5556332Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2027-01-01T13:30:14.5727735Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2027-01-01T13:30:14.5751231Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2027-01-01T13:30:14.5919881Z [command]/usr/bin/git config --local http.https://github.com/.extraheader AUTHORIZATION: basic ***
+2027-01-01T13:30:14.5943861Z ##[endgroup]
+2027-01-01T13:30:14.5945729Z ##[group]Fetching the repository
+2027-01-01T13:30:14.5951383Z [command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +efe7605a119db98e64dd629842a6e322097e038b:refs/remotes/origin/main
+2027-01-01T13:30:15.1379591Z From https://github.com/rudraprasadjena123/NEXORA-AI
+2027-01-01T13:30:15.1380305Z  * [new ref]         efe7605a119db98e64dd629842a6e322097e038b -> origin/main
+2027-01-01T13:30:15.1389520Z ##[endgroup]
+2027-01-01T13:30:15.1390160Z ##[group]Determining the checkout info
+2027-01-01T13:30:15.1390699Z ##[endgroup]
+2027-01-01T13:30:15.1392258Z [command]/usr/bin/git sparse-checkout disable
+2027-01-01T13:30:15.1444393Z [command]/usr/bin/git config --local --unset-all extensions.worktreeConfig
+2027-01-01T13:30:15.1462722Z ##[group]Checking out the ref
+2027-01-01T13:30:15.1465816Z [command]/usr/bin/git checkout --progress --force -B main refs/remotes/origin/main
+2027-01-01T13:30:15.1610382Z Switched to a new branch 'main'
+2027-01-01T13:30:15.1624891Z branch 'main' set up to track 'origin/main'.
+2027-01-01T13:30:15.1627953Z ##[endgroup]
+2027-01-01T13:30:15.1666373Z [command]/usr/bin/git log -1 --format=%H
+2027-01-01T13:30:15.1681867Z efe7605a119db98e64dd629842a6e322097e038b
+2027-01-01T13:30:15.1876318Z ##[group]Run actions/setup-node@v4
+2027-01-01T13:30:15.1876640Z with:
+2027-01-01T13:30:15.1876911Z   node-version: 22
+2027-01-01T13:30:15.1877185Z   always-auth: false
+2027-01-01T13:30:15.1877446Z   check-latest: false
+2027-01-01T13:30:15.1879827Z   token: ***
+2027-01-01T13:30:15.1880099Z ##[endgroup]
+2027-01-01T13:30:15.3568683Z Found in cache @ /opt/hostedtoolcache/node/22.24.0/x64
+2027-01-01T13:30:15.3571677Z (node:2314) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+2027-01-01T13:30:15.3572512Z (Use `node --trace-deprecation ...` to show where the warning was created)
+2027-01-01T13:30:15.3573334Z ##[group]Environment details
+2027-01-01T13:30:19.9728112Z node: v22.24.0
+2027-01-01T13:30:19.9728560Z npm: 10.9.9
+2027-01-01T13:30:19.9728769Z yarn: 1.22.22
+2027-01-01T13:30:19.9729943Z ##[endgroup]
+2027-01-01T13:30:19.9820729Z ##[group]Run npm install --no-audit --no-fund
+2027-01-01T13:30:19.9821134Z [36;1mnpm install --no-audit --no-fund[0m
+2027-01-01T13:30:20.5528797Z shell: /usr/bin/bash -e {0}
+2027-01-01T13:30:20.5529107Z ##[endgroup]
+2027-01-01T13:30:22.5322446Z npm warn ERESOLVE overriding peer dependency
+2027-01-01T13:30:22.5323185Z npm warn While resolving: @typescript-eslint/parser@8.77.0
+2027-01-01T13:30:22.5323597Z npm warn Found: typescript@7.1.2
+2027-01-01T13:30:22.5323963Z npm warn node_modules/typescript
+2027-01-01T13:30:22.5324345Z npm warn   dev typescript@"^7.0.2" from the root project
+2027-01-01T13:30:22.5324674Z npm warn   1 more (ts-api-utils)
+2027-01-01T13:30:22.5324958Z npm warn
+2027-01-01T13:30:22.5325285Z npm warn Could not resolve dependency:
+2027-01-01T13:30:22.5325746Z npm warn peer typescript@">=4.8.4 <6.1.0" from @typescript-eslint/parser@8.77.0
+2027-01-01T13:30:22.5326172Z npm warn node_modules/@typescript-eslint/parser
+2027-01-01T13:30:22.5326751Z npm warn   @typescript-eslint/parser@"8.77.0" from @typescript-eslint/rule-tester@8.77.0
+2027-01-01T13:30:22.5327226Z npm warn   node_modules/@typescript-eslint/rule-tester
+2027-01-01T13:30:22.5327506Z npm warn
+2027-01-01T13:30:22.5327828Z npm warn Conflicting peer dependency: typescript@6.0.3
+2027-01-01T13:30:22.5328150Z npm warn node_modules/typescript
+2027-01-01T13:30:22.5328584Z npm warn   peer typescript@">=4.8.4 <6.1.0" from @typescript-eslint/parser@8.77.0
+2027-01-01T13:30:22.5329015Z npm warn   node_modules/@typescript-eslint/parser
+2027-01-01T13:30:22.5329778Z npm warn     @typescript-eslint/parser@"8.77.0" from @typescript-eslint/rule-tester@8.77.0
+2027-01-01T13:30:22.5330431Z npm warn     node_modules/@typescript-eslint/rule-tester
+2027-01-01T13:30:22.5330906Z npm warn ERESOLVE overriding peer dependency
+2027-01-01T13:30:22.5331613Z npm warn While resolving: @typescript-eslint/project-service@8.77.0
+2027-01-01T13:30:22.5332185Z npm warn Found: typescript@7.1.2
+2027-01-01T13:30:22.5332745Z npm warn node_modules/typescript
+2027-01-01T13:30:22.5333164Z npm warn   dev typescript@"^7.0.2" from the root project
+2027-01-01T13:30:22.5333510Z npm warn   1 more (ts-api-utils)
+2027-01-01T13:30:22.5333851Z npm warn
+2027-01-01T13:30:22.5334165Z npm warn Could not resolve dependency:
+2027-01-01T13:30:22.5334610Z npm warn peer typescript@">=4.8.4 <6.1.0" from @typescript-eslint/project-service@8.77.0
+2027-01-01T13:30:22.5335072Z npm warn node_modules/@typescript-eslint/project-service
+2027-01-01T13:30:22.5335647Z npm warn   @typescript-eslint/project-service@"8.77.0" from @typescript-eslint/typescript-estree@8.77.0
+2027-01-01T13:30:22.5336201Z npm warn   node_modules/@typescript-eslint/typescript-estree
+2027-01-01T13:30:22.5336520Z npm warn
+2027-01-01T13:30:22.5336828Z npm warn Conflicting peer dependency: typescript@6.0.3
+2027-01-01T13:30:22.5337277Z npm warn node_modules/typescript
+2027-01-01T13:30:22.5337787Z npm warn   peer typescript@">=4.8.4 <6.1.0" from @typescript-eslint/project-service@8.77.0
+2027-01-01T13:30:22.5338309Z npm warn   node_modules/@typescript-eslint/project-service
+2027-01-01T13:30:22.5338858Z npm warn     @typescript-eslint/project-service@"8.77.0" from @typescript-eslint/typescript-estree@8.77.0
+2027-01-01T13:30:22.5339551Z npm warn     node_modules/@typescript-eslint/typescript-estree
+2027-01-01T13:30:22.5341203Z npm warn ERESOLVE overriding peer dependency
+2027-01-01T13:30:22.5341763Z npm warn While resolving: @typescript-eslint/rule-tester@8.77.0
+2027-01-01T13:30:22.5342493Z npm warn Found: typescript@7.1.2
+2027-01-01T13:30:22.5342859Z npm warn node_modules/typescript
+2027-01-01T13:30:22.5343261Z npm warn   dev typescript@"^7.0.2" from the root project
+2027-01-01T13:30:22.5343594Z npm warn   1 more (ts-api-utils)
+2027-01-01T13:30:22.5343871Z npm warn
+2027-01-01T13:30:22.5344168Z npm warn Could not resolve dependency:
+2027-01-01T13:30:22.5344594Z npm warn peer typescript@">=4.8.4 <6.1.0" from @typescript-eslint/rule-tester@8.77.0
+2027-01-01T13:30:22.5345037Z npm warn node_modules/@typescript-eslint/rule-tester
+2027-01-01T13:30:22.5345687Z npm warn   @typescript-eslint/rule-tester@"^8.57.2" from @firebase/eslint-plugin-security-rules@0.0.2
+2027-01-01T13:30:22.5346251Z npm warn   node_modules/@firebase/eslint-plugin-security-rules
+2027-01-01T13:30:22.5346568Z npm warn
+2027-01-01T13:30:22.5346875Z npm warn Conflicting peer dependency: typescript@6.0.3
+2027-01-01T13:30:22.5347220Z npm warn node_modules/typescript
+2027-01-01T13:30:22.5347635Z npm warn   peer typescript@">=4.8.4 <6.1.0" from @typescript-eslint/rule-tester@8.77.0
+2027-01-01T13:30:22.5348066Z npm warn   node_modules/@typescript-eslint/rule-tester
+2027-01-01T13:30:22.5348645Z npm warn     @typescript-eslint/rule-tester@"^8.57.2" from @firebase/eslint-plugin-security-rules@0.0.2
+2027-01-01T13:30:22.5349390Z npm warn     node_modules/@firebase/eslint-plugin-security-rules
+2027-01-01T13:30:22.5349947Z npm warn ERESOLVE overriding peer dependency
+2027-01-01T13:30:22.5350452Z npm warn While resolving: @typescript-eslint/tsconfig-utils@8.77.0
+2027-01-01T13:30:22.5351003Z npm warn Found: typescript@7.1.2
+2027-01-01T13:30:22.5351331Z npm warn node_modules/typescript
+2027-01-01T13:30:22.5351668Z npm warn   dev typescript@"^7.0.2" from the root project
+2027-01-01T13:30:22.5352010Z npm warn   1 more (ts-api-utils)
+2027-01-01T13:30:22.5352251Z npm warn
+2027-01-01T13:30:22.5352513Z npm warn Could not resolve dependency:
+2027-01-01T13:30:22.5352990Z npm warn peer typescript@">=4.8.4 <6.1.0" from @typescript-eslint/tsconfig-utils@8.77.0
+2027-01-01T13:30:22.5353442Z npm warn node_modules/@typescript-eslint/tsconfig-utils
+2027-01-01T13:30:22.5353973Z npm warn   @typescript-eslint/tsconfig-utils@"^8.77.0" from @typescript-eslint/project-service@8.77.0
+2027-01-01T13:30:22.5354471Z npm warn   node_modules/@typescript-eslint/project-service
+2027-01-01T13:30:22.5354873Z npm warn   1 more (@typescript-eslint/typescript-estree)
+2027-01-01T13:30:22.5355212Z npm warn
+2027-01-01T13:30:22.5355516Z npm warn Conflicting peer dependency: typescript@6.0.3
+2027-01-01T13:30:22.5355875Z npm warn node_modules/typescript
+2027-01-01T13:30:22.5356295Z npm warn   peer typescript@">=4.8.4 <6.1.0" from @typescript-eslint/tsconfig-utils@8.77.0
+2027-01-01T13:30:22.5356760Z npm warn   node_modules/@typescript-eslint/tsconfig-utils
+2027-01-01T13:30:22.5357330Z npm warn     @typescript-eslint/tsconfig-utils@"^8.77.0" from @typescript-eslint/project-service@8.77.0
+2027-01-01T13:30:22.5357837Z npm warn     node_modules/@typescript-eslint/project-service
+2027-01-01T13:30:22.5358257Z npm warn     1 more (@typescript-eslint/typescript-estree)
+2027-01-01T13:30:22.5361218Z npm warn ERESOLVE overriding peer dependency
+2027-01-01T13:30:22.5362104Z npm warn While resolving: @typescript-eslint/typescript-estree@8.77.0
+2027-01-01T13:30:22.5362733Z npm warn Found: typescript@7.1.2
+2027-01-01T13:30:22.5363096Z npm warn node_modules/typescript
+2027-01-01T13:30:22.5363561Z npm warn   dev typescript@"^7.0.2" from the root project
+2027-01-01T13:30:22.5363955Z npm warn   1 more (ts-api-utils)
+2027-01-01T13:30:22.5364204Z npm warn
+2027-01-01T13:30:22.5364511Z npm warn Could not resolve dependency:
+2027-01-01T13:30:22.5364961Z npm warn peer typescript@">=4.8.4 <6.1.0" from @typescript-eslint/typescript-estree@8.77.0
+2027-01-01T13:30:22.5365456Z npm warn node_modules/@typescript-eslint/typescript-estree
+2027-01-01T13:30:22.5366000Z npm warn   @typescript-eslint/typescript-estree@"8.77.0" from @typescript-eslint/parser@8.77.0
+2027-01-01T13:30:22.5366741Z npm warn   node_modules/@typescript-eslint/parser
+2027-01-01T13:30:22.5367394Z npm warn   2 more (@typescript-eslint/rule-tester, @typescript-eslint/utils)
+2027-01-01T13:30:22.5367726Z npm warn
+2027-01-01T13:30:22.5368064Z npm warn Conflicting peer dependency: typescript@6.0.3
+2027-01-01T13:30:22.5368423Z npm warn node_modules/typescript
+2027-01-01T13:30:22.5368868Z npm warn   peer typescript@">=4.8.4 <6.1.0" from @typescript-eslint/typescript-estree@8.77.0
+2027-01-01T13:30:22.5369565Z npm warn   node_modules/@typescript-eslint/typescript-estree
+2027-01-01T13:30:22.5370394Z npm warn     @typescript-eslint/typescript-estree@"8.77.0" from @typescript-eslint/parser@8.77.0
+2027-01-01T13:30:22.5371161Z npm warn     node_modules/@typescript-eslint/parser
+2027-01-01T13:30:22.5371748Z npm warn     2 more (@typescript-eslint/rule-tester, @typescript-eslint/utils)
+2027-01-01T13:30:22.5372238Z npm warn ERESOLVE overriding peer dependency
+2027-01-01T13:30:22.5372637Z npm warn While resolving: @typescript-eslint/utils@8.77.0
+2027-01-01T13:30:22.5372983Z npm warn Found: typescript@7.1.2
+2027-01-01T13:30:22.5373332Z npm warn node_modules/typescript
+2027-01-01T13:30:22.5373705Z npm warn   dev typescript@"^7.0.2" from the root project
+2027-01-01T13:30:22.5374074Z npm warn   1 more (ts-api-utils)
+2027-01-01T13:30:22.5374322Z npm warn
+2027-01-01T13:30:22.5374586Z npm warn Could not resolve dependency:
+2027-01-01T13:30:22.5375055Z npm warn peer typescript@">=4.8.4 <6.1.0" from @typescript-eslint/utils@8.77.0
+2027-01-01T13:30:22.5375479Z npm warn node_modules/@typescript-eslint/utils
+2027-01-01T13:30:22.5375953Z npm warn   @typescript-eslint/utils@"8.77.0" from @typescript-eslint/rule-tester@8.77.0
+2027-01-01T13:30:22.5376452Z npm warn   node_modules/@typescript-eslint/rule-tester
+2027-01-01T13:30:22.5376727Z npm warn
+2027-01-01T13:30:22.5377077Z npm warn Conflicting peer dependency: typescript@6.0.3
+2027-01-01T13:30:22.5377407Z npm warn node_modules/typescript
+2027-01-01T13:30:22.5377823Z npm warn   peer typescript@">=4.8.4 <6.1.0" from @typescript-eslint/utils@8.77.0
+2027-01-01T13:30:22.5378275Z npm warn   node_modules/@typescript-eslint/utils
+2027-01-01T13:30:22.5378742Z npm warn     @typescript-eslint/utils@"8.77.0" from @typescript-eslint/rule-tester@8.77.0
+2027-01-01T13:30:22.5379391Z npm warn     node_modules/@typescript-eslint/rule-tester
+2027-01-01T13:30:22.5384282Z npm warn EBADENGINE Unsupported engine {
+2027-01-01T13:30:22.5384745Z npm warn EBADENGINE   package: '@firebase/ai@3.2.0',
+2027-01-01T13:30:22.5385251Z npm warn EBADENGINE   required: { node: '>=24.12.0' },
+2027-01-01T13:30:22.5385776Z npm warn EBADENGINE   current: { node: 'v22.24.0', npm: '10.9.9' }
+2027-01-01T13:30:22.5386213Z npm warn EBADENGINE }
+2027-01-01T13:30:22.5386597Z npm warn EBADENGINE Unsupported engine {
+2027-01-01T13:30:22.5387055Z npm warn EBADENGINE   package: '@firebase/app@0.16.8',
+2027-01-01T13:30:22.5387549Z npm warn EBADENGINE   required: { node: '>=24.12.0' },
+2027-01-01T13:30:22.5388079Z npm warn EBADENGINE   current: { node: 'v22.24.0', npm: '10.9.9' }
+2027-01-01T13:30:22.5388521Z npm warn EBADENGINE }
+2027-01-01T13:30:22.5388867Z npm warn EBADENGINE Unsupported engine {
+2027-01-01T13:30:22.5389487Z npm warn EBADENGINE   package: '@firebase/app-check@0.14.0',
+2027-01-01T13:30:22.5390031Z npm warn EBADENGINE   required: { node: '>=24.12.0' },
+2027-01-01T13:30:22.5390580Z npm warn EBADENGINE   current: { node: 'v22.24.0', npm: '10.9.9' }
+2027-01-01T13:30:22.5390991Z npm warn EBADENGINE }
+2027-01-01T13:30:22.5391343Z npm warn EBADENGINE Unsupported engine {
+2027-01-01T13:30:22.5391874Z npm warn EBADENGINE   package: '@firebase/app-check-compat@0.5.0',
+2027-01-01T13:30:22.5392307Z npm warn EBADENGINE   required: { node: '>=24.12.0' },
+2027-01-01T13:30:22.5392771Z npm warn EBADENGINE   current: { node: 'v22.24.0', npm: '10.9.9' }
+2027-01-01T13:30:22.5393104Z npm warn EBADENGINE }
+2027-01-01T13:30:22.5393392Z npm warn EBADENGINE Unsupported engine {
+2027-01-01T13:30:22.5393796Z npm warn EBADENGINE   package: '@firebase/app-compat@0.5.24',
+2027-01-01T13:30:22.5394191Z npm warn EBADENGINE   required: { node: '>=24.12.0' },
+2027-01-01T13:30:22.5394759Z npm warn EBADENGINE   current: { node: 'v22.24.0', npm: '10.9.9' }
+2027-01-01T13:30:22.5395089Z npm warn EBADENGINE }
+2027-01-01T13:30:22.5395365Z npm warn EBADENGINE Unsupported engine {
+2027-01-01T13:30:22.5395752Z npm warn EBADENGINE   package: '@firebase/auth@1.13.13',
+2027-01-01T13:30:22.5396129Z npm warn EBADENGINE   required: { node: '>=24.12.0' },
+2027-01-01T13:30:22.5396551Z npm warn EBADENGINE   current: { node: 'v22.24.0', npm: '10.9.9' }
+2027-01-01T13:30:22.5396982Z npm warn EBADENGINE }
+2027-01-01T13:30:22.5397352Z npm warn EBADENGINE Unsupported engine {
+2027-01-01T13:30:22.5397759Z npm warn EBADENGINE   package: '@firebase/auth-compat@0.6.18',
+2027-01-01T13:30:22.5398168Z npm warn EBADENGINE   required: { node: '>=24.12.0' },
+2027-01-01T13:30:22.5398614Z npm warn EBADENGINE   current: { node: 'v22.24.0', npm: '10.9.9' }
+2027-01-01T13:30:22.5398940Z npm warn EBADENGINE }
+2027-01-01T13:30:22.5399349Z npm warn EBADENGINE Unsupported engine {
+2027-01-01T13:30:22.5399829Z npm warn EBADENGINE   package: '@firebase/component@0.7.6',
+2027-01-01T13:30:22.5400239Z npm warn EBADENGINE   required: { node: '>=24.12.0' },
+2027-01-01T13:30:22.5400683Z npm warn EBADENGINE   current: { node: 'v22.24.0', npm: '10.9.9' }
+2027-01-01T13:30:22.5401012Z npm warn EBADENGINE }
+2027-01-01T13:30:22.5401297Z npm warn EBADENGINE Unsupported engine {
+2027-01-01T13:30:22.5401690Z npm warn EBADENGINE   package: '@firebase/database@1.1.8',
+2027-01-01T13:30:22.5402102Z npm warn EBADENGINE   required: { node: '>=24.12.0' },
+2027-01-01T13:30:22.5402509Z npm warn EBADENGINE   current: { node: 'v22.24.0', npm: '10.9.9' }
+2027-01-01T13:30:22.5402873Z npm warn EBADENGINE }
+2027-01-01T13:30:22.5403151Z npm warn EBADENGINE Unsupported engine {
+2027-01-01T13:30:22.5403565Z npm warn EBADENGINE   package: '@firebase/database-compat@2.1.10',
+2027-01-01T13:30:22.5403982Z npm warn EBADENGINE   required: { node: '>=24.12.0' },
+2027-01-01T13:30:22.5404382Z npm warn EBADENGINE   current: { node: 'v22.24.0', npm: '10.9.9' }
+2027-01-01T13:30:22.5404736Z npm warn EBADENGINE }
+2027-01-01T13:30:22.5405019Z npm warn EBADENGINE Unsupported engine {
+2027-01-01T13:30:22.5405432Z npm warn EBADENGINE   package: '@firebase/firestore@4.21.0',
+2027-01-01T13:30:22.5405824Z npm warn EBADENGINE   required: { node: '>=24.12.0' },
+2027-01-01T13:30:22.5406223Z npm warn EBADENGINE   current: { node: 'v22.24.0', npm: '10.9.9' }
+2027-01-01T13:30:22.5406552Z npm warn EBADENGINE }
+2027-01-01T13:30:22.5406855Z npm warn EBADENGINE Unsupported engine {
+2027-01-01T13:30:22.5407287Z npm warn EBADENGINE   package: '@firebase/firestore-compat@0.4.19',
+2027-01-01T13:30:22.5407694Z npm warn EBADENGINE   required: { node: '>=24.12.0' },
+2027-01-01T13:30:22.5408092Z npm warn EBADENGINE   current: { node: 'v22.24.0', npm: '10.9.9' }
+2027-01-01T13:30:22.5408424Z npm warn EBADENGINE }
+2027-01-01T13:30:22.5408722Z npm warn EBADENGINE Unsupported engine {
+2027-01-01T13:30:22.5409128Z npm warn EBADENGINE   package: '@firebase/functions@0.15.0',
+2027-01-01T13:30:22.5409665Z npm warn EBADENGINE   required: { node: '>=24.12.0' },
+2027-01-01T13:30:22.5410069Z npm warn EBADENGINE   current: { node: 'v22.24.0', npm: '10.9.9' }
+2027-01-01T13:30:22.5410401Z npm warn EBADENGINE }
+2027-01-01T13:30:22.5410683Z npm warn EBADENGINE Unsupported engine {
+2027-01-01T13:30:22.5411220Z npm warn EBADENGINE   package: '@firebase/functions-compat@0.5.1',
+2027-01-01T13:30:22.5411694Z npm warn EBADENGINE   required: { node: '>=24.12.0' },
+2027-01-01T13:30:22.5412108Z npm warn EBADENGINE   current: { node: 'v22.24.0', npm: '10.9.9' }
+2027-01-01T13:30:22.5412444Z npm warn EBADENGINE }
+2027-01-01T13:30:22.5412734Z npm warn EBADENGINE Unsupported engine {
+2027-01-01T13:30:22.5413168Z npm warn EBADENGINE   package: '@firebase/storage@0.14.7',
+2027-01-01T13:30:22.5413558Z npm warn EBADENGINE   required: { node: '>=24.12.0' },
+2027-01-01T13:30:22.5413977Z npm warn EBADENGINE   current: { node: 'v22.24.0', npm: '10.9.9' }
+2027-01-01T13:30:22.5414304Z npm warn EBADENGINE }
+2027-01-01T13:30:22.5414668Z npm warn EBADENGINE Unsupported engine {
+2027-01-01T13:30:22.5415078Z npm warn EBADENGINE   package: '@firebase/storage-compat@0.4.7',
+2027-01-01T13:30:22.5415491Z npm warn EBADENGINE   required: { node: '>=24.12.0' },
+2027-01-01T13:30:22.5415885Z npm warn EBADENGINE   current: { node: 'v22.24.0', npm: '10.9.9' }
+2027-01-01T13:30:22.5416209Z npm warn EBADENGINE }
+2027-01-01T13:30:22.5416511Z npm warn EBADENGINE Unsupported engine {
+2027-01-01T13:30:22.5416873Z npm warn EBADENGINE   package: '@firebase/util@1.15.4',
+2027-01-01T13:30:22.5417320Z npm warn EBADENGINE   required: { node: '>=24.12.0' },
+2027-01-01T13:30:22.5417713Z npm warn EBADENGINE   current: { node: 'v22.24.0', npm: '10.9.9' }
+2027-01-01T13:30:22.5418044Z npm warn EBADENGINE }
+2027-01-01T13:30:31.2863203Z 
+2027-01-01T13:30:31.2864224Z added 497 packages in 11s
+2027-01-01T13:30:31.3168134Z ##[group]Run npm audit --omit=dev || true
+2027-01-01T13:30:31.3168473Z [36;1mnpm audit --omit=dev || true[0m
+2027-01-01T13:30:31.3197227Z shell: /usr/bin/bash -e {0}
+2027-01-01T13:30:31.3197603Z ##[endgroup]
+2027-01-01T13:30:31.5815876Z found 0 vulnerabilities
+2027-01-01T13:30:31.5887853Z ##[group]Run npm run lint
+2027-01-01T13:30:31.5888140Z [36;1mnpm run lint[0m
+2027-01-01T13:30:31.5916954Z shell: /usr/bin/bash -e {0}
+2027-01-01T13:30:31.5917291Z ##[endgroup]
+2027-01-01T13:30:31.6643050Z 
+2027-01-01T13:30:31.6643448Z > react-example@0.0.0 lint
+2027-01-01T13:30:31.6643978Z > tsc --noEmit
+2027-01-01T13:30:31.6644177Z 
+2027-01-01T13:30:31.9572979Z ##[group]Run npm test
+2027-01-01T13:30:31.9573286Z [36;1mnpm test[0m
+2027-01-01T13:30:31.9600096Z shell: /usr/bin/bash -e {0}
+2027-01-01T13:30:31.9600390Z ##[endgroup]
+2027-01-01T13:30:32.0314021Z 
+2027-01-01T13:30:32.0314577Z > react-example@0.0.0 test
+2027-01-01T13:30:32.0315027Z > node --import tsx --test server/tests/nexora.test.ts
+2027-01-01T13:30:32.0315255Z 
+2027-01-01T13:30:32.0646369Z TAP version 13
+2027-01-01T13:30:32.3870853Z # Subtest: Document Service Security & Chunking
+2027-01-01T13:30:32.3890629Z     # Subtest: sanitizes path traversal and special characters from filenames
+2027-01-01T13:30:32.3916724Z     ok 1 - sanitizes path traversal and special characters from filenames
+2027-01-01T13:30:32.3930270Z       ---
+2027-01-01T13:30:32.3930848Z       duration_ms: 0.645407
+2027-01-01T13:30:32.3936322Z       type: 'test'
+2027-01-01T13:30:32.3953006Z       ...
+2027-01-01T13:30:32.3953621Z     # Subtest: verifies PDF magic bytes (%PDF-)
+2027-01-01T13:30:32.3954432Z     ok 2 - verifies PDF magic bytes (%PDF-)
+2027-01-01T13:30:32.3955003Z       ---
+2027-01-01T13:30:32.3955432Z       duration_ms: 0.107906
+2027-01-01T13:30:32.3980160Z       type: 'test'
+2027-01-01T13:30:32.4010007Z       ...
+2027-01-01T13:30:32.4021246Z     # Subtest: rejects spoofed PDF payloads without %PDF- header
+2027-01-01T13:30:32.4022370Z     ok 3 - rejects spoofed PDF payloads without %PDF- header
+2027-01-01T13:30:32.4023110Z       ---
+2027-01-01T13:30:32.4023750Z       duration_ms: 0.538894
+2027-01-01T13:30:32.4024247Z       type: 'test'
+2027-01-01T13:30:32.4024802Z       ...
+2027-01-01T13:30:32.4025424Z     # Subtest: rejects unsupported MIME types and invalid base64
+2027-01-01T13:30:32.4026233Z     ok 4 - rejects unsupported MIME types and invalid base64
+2027-01-01T13:30:32.4026989Z       ---
+2027-01-01T13:30:32.4027653Z       duration_ms: 0.224693
+2027-01-01T13:30:32.4028133Z       type: 'test'
+2027-01-01T13:30:32.4028668Z       ...
+2027-01-01T13:30:32.4029393Z     # Subtest: chunks large text within bounded count
+2027-01-01T13:30:32.4030232Z     ok 5 - chunks large text within bounded count
+2027-01-01T13:30:32.4030914Z       ---
+2027-01-01T13:30:32.4031329Z       duration_ms: 0.172226
+2027-01-01T13:30:32.4031912Z       type: 'test'
+2027-01-01T13:30:32.4032441Z       ...
+2027-01-01T13:30:32.4032812Z     1..5
+2027-01-01T13:30:32.4033413Z ok 1 - Document Service Security & Chunking
+2027-01-01T13:30:32.4034076Z   ---
+2027-01-01T13:30:32.4034451Z   duration_ms: 2.315858
+2027-01-01T13:30:32.4035060Z   type: 'suite'
+2027-01-01T13:30:32.4035910Z   ...
+2027-01-01T13:30:32.4036509Z # Subtest: AI Judge Parsing & Guardrails
+2027-01-01T13:30:32.4037267Z     # Subtest: extracts JSON from fenced markdown and plain text
+2027-01-01T13:30:32.4038017Z     ok 1 - extracts JSON from fenced markdown and plain text
+2027-01-01T13:30:32.4038565Z       ---
+2027-01-01T13:30:32.4038960Z       duration_ms: 0.752352
+2027-01-01T13:30:32.4039589Z       type: 'test'
+2027-01-01T13:30:32.4039981Z       ...
+2027-01-01T13:30:32.4040400Z     # Subtest: throws on malformed judge output lacking JSON object
+2027-01-01T13:30:32.4040848Z     ok 2 - throws on malformed judge output lacking JSON object
+2027-01-01T13:30:32.4041149Z       ---
+2027-01-01T13:30:32.4041390Z       duration_ms: 0.14852
+2027-01-01T13:30:32.4041703Z       type: 'test'
+2027-01-01T13:30:32.4041934Z       ...
+2027-01-01T13:30:32.4042278Z     # Subtest: rejects evaluation when no successful responses are supplied
+2027-01-01T13:30:32.4042811Z     ok 3 - rejects evaluation when no successful responses are supplied
+2027-01-01T13:30:32.4043227Z       ---
+2027-01-01T13:30:32.4043470Z       duration_ms: 0.662537
+2027-01-01T13:30:32.4043825Z       type: 'test'
+2027-01-01T13:30:32.4044099Z       ...
+2027-01-01T13:30:32.4044327Z     1..3
+2027-01-01T13:30:32.4044660Z ok 2 - AI Judge Parsing & Guardrails
+2027-01-01T13:30:32.4044973Z   ---
+2027-01-01T13:30:32.4045243Z   duration_ms: 1.783872
+2027-01-01T13:30:32.4045599Z   type: 'suite'
+2027-01-01T13:30:32.4045863Z   ...
+2027-01-01T13:30:32.4046496Z # Subtest: ModelRouter Quota, Validation & Idempotency
+2027-01-01T13:30:32.4046964Z     # Subtest: rejects unknown model IDs cleanly
+2027-01-01T13:30:32.4047351Z     ok 1 - rejects unknown model IDs cleanly
+2027-01-01T13:30:32.4047750Z       ---
+2027-01-01T13:30:32.4048024Z       duration_ms: 0.463129
+2027-01-01T13:30:32.4048351Z       type: 'test'
+2027-01-01T13:30:32.4048642Z       ...
+2027-01-01T13:30:32.4049003Z     # Subtest: enforces daily quota before dispatching requests
+2027-01-01T13:30:32.4049723Z     ok 2 - enforces daily quota before dispatching requests
+2027-01-01T13:30:32.4050136Z       ---
+2027-01-01T13:30:32.4050425Z       duration_ms: 0.26292
+2027-01-01T13:30:32.4050754Z       type: 'test'
+2027-01-01T13:30:32.4051019Z       ...
+2027-01-01T13:30:32.4051669Z     # Subtest: registers models across Gemini, Groq, OpenRouter, OpenAI, and Anthropic with no stubs
+2027-01-01T13:30:32.4052458Z     ok 3 - registers models across Gemini, Groq, OpenRouter, OpenAI, and Anthropic with no stubs
+2027-01-01T13:30:32.4052995Z       ---
+2027-01-01T13:30:32.4053275Z       duration_ms: 0.337359
+2027-01-01T13:30:32.4053559Z       type: 'test'
+2027-01-01T13:30:32.4053850Z       ...
+2027-01-01T13:30:32.4054231Z     # Subtest: tracks usage logs accurately and caps summary entries
+2027-01-01T13:30:32.4054775Z     ok 4 - tracks usage logs accurately and caps summary entries
+2027-01-01T13:30:32.4055166Z       ---
+2027-01-01T13:30:32.4055425Z       duration_ms: 0.271044
+2027-01-01T13:30:32.4055693Z       type: 'test'
+2027-01-01T13:30:32.4055910Z       ...
+2027-01-01T13:30:32.4056260Z     # Subtest: deduplicates repeated requests sharing an idempotency key
+2027-01-01T13:30:32.4056663Z     ok 5 - deduplicates repeated requests sharing an idempotency key
+2027-01-01T13:30:32.4056961Z       ---
+2027-01-01T13:30:32.4057194Z       duration_ms: 0.362373
+2027-01-01T13:30:32.4057433Z       type: 'test'
+2027-01-01T13:30:32.4057645Z       ...
+2027-01-01T13:30:32.4058035Z     # Subtest: emits structured SSE events from streamArena and rejects unknown models
+2027-01-01T13:30:32.4058493Z     ok 6 - emits structured SSE events from streamArena and rejects unknown models
+2027-01-01T13:30:32.4058858Z       ---
+2027-01-01T13:30:32.4059068Z       duration_ms: 0.813542
+2027-01-01T13:30:32.4059502Z       type: 'test'
+2027-01-01T13:30:32.4059825Z       ...
+2027-01-01T13:30:32.4060287Z     # Subtest: opens circuit breaker after repeated transient failures and resets on success
+2027-01-01T13:30:32.4061005Z     ok 7 - opens circuit breaker after repeated transient failures and resets on success
+2027-01-01T13:30:32.4061673Z       ---
+2027-01-01T13:30:32.4062007Z       duration_ms: 0.188605
+2027-01-01T13:30:32.4062419Z       type: 'test'
+2027-01-01T13:30:32.4062798Z       ...
+2027-01-01T13:30:32.4063493Z     # Subtest: smooths rolling model latency EMA and caches provider health checks
+2027-01-01T13:30:32.4064312Z     ok 8 - smooths rolling model latency EMA and caches provider health checks
+2027-01-01T13:30:32.4064789Z       ---
+2027-01-01T13:30:32.4065113Z       duration_ms: 0.217518
+2027-01-01T13:30:32.4065406Z       type: 'test'
+2027-01-01T13:30:32.4065705Z       ...
+2027-01-01T13:30:32.4065959Z     1..8
+2027-01-01T13:30:32.4066338Z ok 3 - ModelRouter Quota, Validation & Idempotency
+2027-01-01T13:30:32.4066730Z   ---
+2027-01-01T13:30:32.4067016Z   duration_ms: 3.159121
+2027-01-01T13:30:32.4067339Z   type: 'suite'
+2027-01-01T13:30:32.4067625Z   ...
+2027-01-01T13:30:32.4067949Z # Subtest: SlidingWindowRateLimiter
+2027-01-01T13:30:32.4068462Z     # Subtest: blocks requests exceeding limit and recovers after window expires
+2027-01-01T13:30:32.4069102Z     ok 1 - blocks requests exceeding limit and recovers after window expires
+2027-01-01T13:30:32.4069894Z       ---
+2027-01-01T13:30:32.4070227Z       duration_ms: 0.210195
+2027-01-01T13:30:32.4070580Z       type: 'test'
+2027-01-01T13:30:32.4070897Z       ...
+2027-01-01T13:30:32.4071195Z     1..1
+2027-01-01T13:30:32.4071592Z ok 4 - SlidingWindowRateLimiter
+2027-01-01T13:30:32.4072002Z   ---
+2027-01-01T13:30:32.4072835Z   duration_ms: 0.260156
+2027-01-01T13:30:32.4073167Z   type: 'suite'
+2027-01-01T13:30:32.4073604Z   ...
+2027-01-01T13:30:32.4074023Z # Subtest: apiClient resolveApiBase
+2027-01-01T13:30:32.4074583Z     # Subtest: falls back to same-origin for empty or non-URL placeholder values
+2027-01-01T13:30:32.4075255Z     ok 1 - falls back to same-origin for empty or non-URL placeholder values
+2027-01-01T13:30:32.4075721Z       ---
+2027-01-01T13:30:32.4076037Z       duration_ms: 0.104081
+2027-01-01T13:30:32.4076471Z       type: 'test'
+2027-01-01T13:30:32.4076769Z       ...
+2027-01-01T13:30:32.4077331Z     # Subtest: normalizes valid http and https backend URLs without trailing slashes
+2027-01-01T13:30:32.4078017Z     ok 2 - normalizes valid http and https backend URLs without trailing slashes
+2027-01-01T13:30:32.4078519Z       ---
+2027-01-01T13:30:32.4078864Z       duration_ms: 0.107643
+2027-01-01T13:30:32.4079374Z       type: 'test'
+2027-01-01T13:30:32.4079694Z       ...
+2027-01-01T13:30:32.4079979Z     1..2
+2027-01-01T13:30:32.4080326Z ok 5 - apiClient resolveApiBase
+2027-01-01T13:30:32.4080738Z   ---
+2027-01-01T13:30:32.4081031Z   duration_ms: 0.273034
+2027-01-01T13:30:32.4081351Z   type: 'suite'
+2027-01-01T13:30:32.4081644Z   ...
+2027-01-01T13:30:32.4162131Z 1..5
+2027-01-01T13:30:32.4162566Z # tests 19
+2027-01-01T13:30:32.4162837Z # suites 5
+2027-01-01T13:30:32.4163145Z # pass 19
+2027-01-01T13:30:32.4163404Z # fail 0
+2027-01-01T13:30:32.4163655Z # cancelled 0
+2027-01-01T13:30:32.4163987Z # skipped 0
+2027-01-01T13:30:32.4164278Z # todo 0
+2027-01-01T13:30:32.4164568Z # duration_ms 359.752638
+2027-01-01T13:30:32.4312227Z ##[group]Run npm run build
+2027-01-01T13:30:32.4312628Z [36;1mnpm run build[0m
+2027-01-01T13:30:32.4362405Z shell: /usr/bin/bash -e {0}
+2027-01-01T13:30:32.4362736Z ##[endgroup]
+2027-01-01T13:30:32.5069621Z 
+2027-01-01T13:30:32.5069927Z > react-example@0.0.0 build
+2027-01-01T13:30:32.5070240Z > vite build
+2027-01-01T13:30:32.5070372Z 
+2027-01-01T13:30:32.7315282Z [33m(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+2027-01-01T13:30:32.7315979Z   - `__dirname` (vite.config.ts:22:40). Use `import.meta.dirname` instead
+2027-01-01T13:30:32.7316503Z Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.[39m
+2027-01-01T13:30:32.7434431Z [36mvite v8.4.6 [32mbuilding client environment for production...[36m[39m
+2027-01-01T13:30:32.7514718Z transforming...
+2027-01-01T13:30:32.9789049Z ✓ 2580 modules transformed.
+2027-01-01T13:30:33.0448973Z rendering chunks...
+2027-01-01T13:30:33.1351305Z computing gzip size...
+2027-01-01T13:30:33.1452147Z dist/index.html                                 1.76 kB │ gzip:   0.78 kB
+2027-01-01T13:30:33.1452768Z dist/assets/index-BC3ceoo_.css                 54.81 kB │ gzip:   9.24 kB
+2027-01-01T13:30:33.1453274Z dist/assets/rolldown-runtime-BLXQ4ufn.js        0.77 kB │ gzip:   0.44 kB
+2027-01-01T13:30:33.1453797Z dist/assets/FolderStructureView-C7-ItWm1.js     4.59 kB │ gzip:   1.63 kB
+2027-01-01T13:30:33.1454329Z dist/assets/RoadmapView-D6r8qz9n.js             5.02 kB │ gzip:   1.56 kB
+2027-01-01T13:30:33.1454846Z dist/assets/HistoryView-BgILcwM0.js             6.61 kB │ gzip:   2.28 kB
+2027-01-01T13:30:33.1455342Z dist/assets/UsageView-P8G2ISqy.js               8.55 kB │ gzip:   2.21 kB
+2027-01-01T13:30:33.1455866Z dist/assets/DesignSystemView-CxmF4rZY.js        8.57 kB │ gzip:   2.27 kB
+2027-01-01T13:30:33.1456483Z dist/assets/DocumentsView-BM9iaYq5.js          10.97 kB │ gzip:   3.70 kB
+2027-01-01T13:30:33.1457032Z dist/assets/ComparisonView-CbQrXIe7.js         11.81 kB │ gzip:   3.06 kB
+2027-01-01T13:30:33.1457761Z dist/assets/vendor-icons-Dwk7wX27.js           14.04 kB │ gzip:   4.95 kB
+2027-01-01T13:30:33.1458342Z dist/assets/folderAndRoadmapData-CvzFzaoB.js   14.77 kB │ gzip:   5.64 kB
+2027-01-01T13:30:33.1458954Z dist/assets/ProfileView-3LoH6S6a.js            18.01 kB │ gzip:   4.84 kB
+2027-01-01T13:30:33.1459782Z dist/assets/ArchitectureView-COsW1IRh.js       20.01 kB │ gzip:   6.07 kB
+2027-01-01T13:30:33.1460470Z dist/assets/SchemaExplorerView-Bm_L5RQj.js     38.70 kB │ gzip:   9.54 kB
+2027-01-01T13:30:33.1461220Z dist/assets/Phase2BackendView-Cf69GHLw.js     133.06 kB │ gzip:  28.90 kB
+2027-01-01T13:30:33.1461967Z dist/assets/vendor-charts-Ci6Rkbft.js         423.06 kB │ gzip: 119.66 kB
+2027-01-01T13:30:33.1462711Z dist/assets/index-BNv4FzYk.js                 483.87 kB │ gzip: 142.99 kB
+2027-01-01T13:30:33.1463466Z dist/assets/vendor-firebase-BlJgm16Z.js       592.97 kB │ gzip: 178.26 kB
+2027-01-01T13:30:33.1463826Z 
+2027-01-01T13:30:33.1464144Z [33m[plugin builtin:vite-reporter] 
+2027-01-01T13:30:33.1464694Z (!) Some chunks are larger than 500 kB after minification. Consider:
+2027-01-01T13:30:33.1465247Z - Using dynamic import() to code-split the application
+2027-01-01T13:30:33.1466156Z - Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+2027-01-01T13:30:33.1467149Z - Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.[39m
+2027-01-01T13:30:33.1468035Z [32m✓ built in 401ms[39m
+2027-01-01T13:30:33.1795205Z Post job cleanup.
+2027-01-01T13:30:33.2744123Z (node:2529) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+2027-01-01T13:30:33.2745022Z (Use `node --trace-deprecation ...` to show where the warning was created)
+2027-01-01T13:30:33.2906733Z Post job cleanup.
+2027-01-01T13:30:33.3660861Z [command]/usr/bin/git version
+2027-01-01T13:30:33.3680253Z git version 2.56.1
+2027-01-01T13:30:33.3705268Z Temporarily overriding HOME='/home/runner/work/_temp/c269bb01-c283-48ab-aed8-42ffc41178cf' before making global git config changes
+2027-01-01T13:30:33.3706321Z Adding repository directory to the temporary git global config as a safe directory
+2027-01-01T13:30:33.3708704Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/NEXORA-AI/NEXORA-AI
+2027-01-01T13:30:33.3736615Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2027-01-01T13:30:33.3759404Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2027-01-01T13:30:33.3955626Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2027-01-01T13:30:33.3968810Z http.https://github.com/.extraheader
+2027-01-01T13:30:33.3974342Z [command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader
+2027-01-01T13:30:33.4000271Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2027-01-01T13:30:33.4194426Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2027-01-01T13:30:33.4214461Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2027-01-01T13:30:33.4499618Z Cleaning up orphan processes
+2027-01-01T13:30:33.4794738Z ##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4, actions/setup-node@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/
