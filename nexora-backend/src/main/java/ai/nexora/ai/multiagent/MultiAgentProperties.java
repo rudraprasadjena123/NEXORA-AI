@@ -135,7 +135,7 @@ public class MultiAgentProperties {
 
     public Set<Integer> getSupportedAgentCounts() {
         return supportedAgentCounts == null || supportedAgentCounts.isEmpty()
-                ? Set.of(2, 4)
+                ? Set.of(2, 4, 6, 8)
                 : Set.copyOf(supportedAgentCounts);
     }
 

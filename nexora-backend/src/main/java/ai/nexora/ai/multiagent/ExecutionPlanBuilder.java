@@ -55,7 +55,7 @@ public class ExecutionPlanBuilder {
         }
         if (!request.strategy().isImplemented()) {
             throw new ApiException(HttpStatus.BAD_REQUEST,
-                    "Strategy " + request.strategy().name() + " is not yet enabled in Phase 5.2.");
+                    "Strategy " + request.strategy().name() + " is not currently enabled.");
         }
         if (!properties.getSupportedAgentCounts().contains(request.agentCount())) {
             throw new ApiException(HttpStatus.BAD_REQUEST,

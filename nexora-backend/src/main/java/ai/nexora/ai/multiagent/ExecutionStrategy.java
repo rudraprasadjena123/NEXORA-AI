@@ -10,9 +10,9 @@ import ai.nexora.entity.MultiAgentSession;
 public enum ExecutionStrategy {
     PARALLEL(true),
     DEBATE(true),
-    SEQUENTIAL(false),
-    CONSENSUS(false),
-    RESEARCH_ASSISTED(false);
+    SEQUENTIAL(true),
+    CONSENSUS(true),
+    RESEARCH_ASSISTED(true);
 
     private final boolean implemented;
 

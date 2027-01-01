@@ -186,15 +186,43 @@ class MultiAgentLimitsAndCostTest {
         assertEquals(6, d4.quotaUnitsReserved());
         assertEquals(2, d4.maxRounds());
 
-        // Reject unsupported agent counts & unimplemented strategies
+        // Raise call cap to 12 to test 6/8-agent blueprints across all 5 strategies
+        props.setMaxTotalCalls(12);
+        Plan p6 = builder.build(new MultiAgentRequest(
+                "Design a rate limiter", ExecutionStrategy.PARALLEL, 6,
+                null, null, false, List.of(), null, null));
+        assertEquals(6, p6.plannedCalls());
+        assertEquals(1, p6.maxRounds());
+
+        Plan p8 = builder.build(new MultiAgentRequest(
+                "Design global multi-region failover", ExecutionStrategy.PARALLEL, 8,
+                null, null, false, List.of(), null, null));
+        assertEquals(8, p8.plannedCalls());
+        assertEquals(1, p8.maxRounds());
+
+        Plan seq4 = builder.build(new MultiAgentRequest(
+                "Explain raft consensus", ExecutionStrategy.SEQUENTIAL, 4,
+                null, null, false, List.of(), null, null));
+        assertEquals(4, seq4.plannedCalls());
+        assertEquals(1, seq4.maxRounds());
+
+        Plan con6 = builder.build(new MultiAgentRequest(
+                "Evaluate monolith vs modular monolith", ExecutionStrategy.CONSENSUS, 6,
+                null, null, false, List.of(), null, null));
+        assertEquals(6, con6.plannedCalls());
+        assertEquals(2, con6.maxRounds());
+
+        Plan ra4 = builder.build(new MultiAgentRequest(
+                "Compare latest database replication modes", ExecutionStrategy.RESEARCH_ASSISTED, 4,
+                null, null, false, List.of(), null, null));
+        assertEquals(4, ra4.plannedCalls());
+        assertEquals(1, ra4.maxRounds());
+
+        // Reject unsupported agent counts (only 2, 4, 6, 8 are allowed)
         assertThrows(ApiException.class, () -> builder.build(new MultiAgentRequest(
-                "hi", ExecutionStrategy.PARALLEL, 6, null, null, false, List.of(), null, null)));
+                "hi", ExecutionStrategy.PARALLEL, 3, null, null, false, List.of(), null, null)));
         assertThrows(ApiException.class, () -> builder.build(new MultiAgentRequest(
-                "hi", ExecutionStrategy.SEQUENTIAL, 2, null, null, false, List.of(), null, null)));
-        assertThrows(ApiException.class, () -> builder.build(new MultiAgentRequest(
-                "hi", ExecutionStrategy.CONSENSUS, 4, null, null, false, List.of(), null, null)));
-        assertThrows(ApiException.class, () -> builder.build(new MultiAgentRequest(
-                "hi", ExecutionStrategy.RESEARCH_ASSISTED, 4, null, null, false, List.of(), null, null)));
+                "hi", ExecutionStrategy.PARALLEL, 10, null, null, false, List.of(), null, null)));
 
         // Reject plan when caller sets requestedMaxCalls below blueprint plannedCalls
         assertThrows(ApiException.class, () -> builder.build(new MultiAgentRequest(

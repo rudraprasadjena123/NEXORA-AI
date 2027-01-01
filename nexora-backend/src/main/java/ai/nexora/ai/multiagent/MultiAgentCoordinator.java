@@ -14,6 +14,7 @@ import ai.nexora.ai.provider.AIProvider.CancellationToken;
 import ai.nexora.ai.provider.AIProvider.ProviderErrorCode;
 import ai.nexora.ai.provider.AIProvider.ProviderRequest;
 import ai.nexora.ai.provider.AIProvider.ProviderResponse;
+import ai.nexora.ai.research.ResearchService;
 import ai.nexora.ai.router.ModelRouter;
 import ai.nexora.ai.router.ModelRouter.RoutingCriteria;
 import ai.nexora.entity.AgentEvidenceLink;
@@ -23,6 +24,8 @@ import ai.nexora.service.QuotaService;
 import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Service;
 
 import java.time.Clock;
@@ -84,8 +87,25 @@ public class MultiAgentCoordinator {
     private final MultiAgentPersistenceService persistenceService;
     private final ActiveSessionRegistry activeSessionRegistry;
     private final MultiAgentProperties properties;
+    @Nullable
+    private final ResearchService researchService;
     private final Clock clock;
     private final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
+
+    @Autowired
+    public MultiAgentCoordinator(
+            ExecutionPlanBuilder planBuilder,
+            AgentRoleRegistry roleRegistry,
+            ModelRouter modelRouter,
+            CostEstimatorService costEstimator,
+            QuotaService quotaService,
+            MultiAgentPersistenceService persistenceService,
+            ActiveSessionRegistry activeSessionRegistry,
+            MultiAgentProperties properties,
+            @Nullable ResearchService researchService) {
+        this(planBuilder, roleRegistry, modelRouter, costEstimator, quotaService,
+                persistenceService, activeSessionRegistry, properties, researchService, Clock.systemUTC());
+    }
 
     public MultiAgentCoordinator(
             ExecutionPlanBuilder planBuilder,
@@ -97,7 +117,7 @@ public class MultiAgentCoordinator {
             ActiveSessionRegistry activeSessionRegistry,
             MultiAgentProperties properties) {
         this(planBuilder, roleRegistry, modelRouter, costEstimator, quotaService,
-                persistenceService, activeSessionRegistry, properties, Clock.systemUTC());
+                persistenceService, activeSessionRegistry, properties, null, Clock.systemUTC());
     }
 
     MultiAgentCoordinator(
@@ -110,6 +130,21 @@ public class MultiAgentCoordinator {
             ActiveSessionRegistry activeSessionRegistry,
             MultiAgentProperties properties,
             Clock clock) {
+        this(planBuilder, roleRegistry, modelRouter, costEstimator, quotaService,
+                persistenceService, activeSessionRegistry, properties, null, clock);
+    }
+
+    MultiAgentCoordinator(
+            ExecutionPlanBuilder planBuilder,
+            AgentRoleRegistry roleRegistry,
+            ModelRouter modelRouter,
+            CostEstimatorService costEstimator,
+            QuotaService quotaService,
+            MultiAgentPersistenceService persistenceService,
+            ActiveSessionRegistry activeSessionRegistry,
+            MultiAgentProperties properties,
+            @Nullable ResearchService researchService,
+            Clock clock) {
         this.planBuilder = planBuilder;
         this.roleRegistry = roleRegistry;
         this.modelRouter = modelRouter;
@@ -118,6 +153,7 @@ public class MultiAgentCoordinator {
         this.persistenceService = persistenceService;
         this.activeSessionRegistry = activeSessionRegistry;
         this.properties = properties;
+        this.researchService = researchService;
         this.clock = clock == null ? Clock.systemUTC() : clock;
     }
 
@@ -207,6 +243,12 @@ public class MultiAgentCoordinator {
             safeListener.accept(new MultiAgentEvent.SessionStarted(
                     sessionId, session.getConversationId(), session.getMessageId(), plan));
 
+            String effectivePrompt = request.prompt();
+            if (request.strategy() == ExecutionStrategy.RESEARCH_ASSISTED && !cancelToken.isCancelled()) {
+                effectivePrompt = enrichWithResearch(
+                        principal.userId(), session.getConversationId(), request.prompt(), uncertaintyNotes);
+            }
+
             for (PlannedStage stage : plan.stages()) {
                 Decision preStage = guard.checkBeforeStage(stage.roundNumber());
                 if (preStage != Decision.ALLOWED) {
@@ -239,7 +281,7 @@ public class MultiAgentCoordinator {
 
                 List<PeerArtifact> peerSnapshot = List.copyOf(accumulatedArtifacts);
                 List<SlotOutcome> stageOutcomes = executeStage(
-                        sessionId, request.prompt(), plan, stage, peerSnapshot,
+                        sessionId, effectivePrompt, plan, stage, peerSnapshot,
                         latestExecIdBySlot, guard, tracer, actualCallsLaunched, cancelToken, safeListener);
 
                 int stageSuccessCount = 0;
@@ -779,6 +821,33 @@ public class MultiAgentCoordinator {
             case "RATE_LIMITED" -> AgentExecution.Status.RATE_LIMITED;
             default -> AgentExecution.Status.ERROR;
         };
+    }
+
+    public boolean cancelActiveSession(String requestingUserId, String sessionId) {
+        return activeSessionRegistry.cancel(requestingUserId, sessionId);
+    }
+
+    private String enrichWithResearch(
+            String userId, String conversationId, String originalPrompt, List<String> uncertaintyNotes) {
+        if (researchService == null) {
+            uncertaintyNotes.add("Web search provider is not configured; research-assisted run proceeded without external web sources.");
+            return originalPrompt;
+        }
+        try {
+            String query = originalPrompt.length() > 450 ? originalPrompt.substring(0, 450) : originalPrompt;
+            ResearchService.SafeResearchResult result = researchService.searchAndPersist(userId, conversationId, query, 5);
+            if (result.retrievalFailed() || result.untrustedContextBlock() == null || result.untrustedContextBlock().isBlank()) {
+                uncertaintyNotes.add("External web retrieval returned no sources ("
+                        + (result.failureReason() == null ? "no results" : result.failureReason())
+                        + "); agents reasoned without live web context.");
+                return originalPrompt;
+            }
+            return originalPrompt.trim() + "\n\n" + result.untrustedContextBlock();
+        } catch (Exception ex) {
+            log.warn("Research enrichment failed for conversationId={}: {}", conversationId, ex.getMessage());
+            uncertaintyNotes.add("External web retrieval failed transiently; agents reasoned without live web context.");
+            return originalPrompt;
+        }
     }
 
     private String truncate(String val, int max) {

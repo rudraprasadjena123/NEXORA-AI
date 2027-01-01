@@ -26,6 +26,7 @@ import {
   Server,
   Settings,
   Sun,
+  Users,
   X,
 } from 'lucide-react';
 import { LandingPage } from './components/LandingPage';
@@ -170,11 +171,15 @@ const RoadmapView = lazy(() =>
 const Phase2BackendView = lazy(() =>
   import('./components/Phase2BackendView').then((m) => ({ default: m.Phase2BackendView }))
 );
+const MultiAgentView = lazy(() =>
+  import('./components/MultiAgentView').then((m) => ({ default: m.MultiAgentView }))
+);
 const ProfileView = lazy(() =>
   import('./components/ProfileView').then((m) => ({ default: m.ProfileView }))
 );
 
 const SECTION_PREFETCHERS: Partial<Record<SectionKey, () => Promise<unknown>>> = {
+  multiagent: () => import('./components/MultiAgentView'),
   compare: () => import('./components/ComparisonView'),
   documents: () => import('./components/DocumentsView'),
   history: () => import('./components/HistoryView'),
@@ -196,6 +201,7 @@ type AppRoute = 'landing' | 'auth' | 'workspace';
 type SectionKey =
   | 'dashboard'
   | 'arena'
+  | 'multiagent'
   | 'compare'
   | 'documents'
   | 'history'
@@ -221,6 +227,7 @@ const PREFERENCES_STORAGE_KEY = 'nexora-preferences-v1';
 
 const NAV_ITEMS: NavItem[] = [
   { key: 'arena', label: 'AI Arena', subtitle: 'Multi-model live router', icon: GitCompare, group: 'Workspace' },
+  { key: 'multiagent', label: 'Multi-Agent Studio', subtitle: '2–8 role teams & synthesis', icon: Users, group: 'Workspace' },
   { key: 'compare', label: 'Judge & Debate', subtitle: 'Disagreements & rubric', icon: Scale, group: 'Workspace' },
   { key: 'documents', label: 'Documents', subtitle: 'PDF/TXT summary & Q&A', icon: FileText, group: 'Workspace' },
   { key: 'history', label: 'History', subtitle: 'Saved sessions & exports', icon: History, group: 'Workspace' },
@@ -710,6 +717,27 @@ function NexoraAppShell() {
                 onOpenComparison={() => openWorkspace('compare')}
               />
             )}
+            {activeSection === 'multiagent' && (
+              <MultiAgentView
+                userId={user?.uid ?? null}
+                onRequestSignIn={() => openAuth('login')}
+                onSessionCompleted={(s) => {
+                  if (!remoteMode) {
+                    const entry: SavedConversation = {
+                      id: s.id,
+                      title: s.prompt.trim().slice(0, 64) || 'Multi-Agent Session',
+                      mode: 'MULTI_AGENT',
+                      question: s.prompt,
+                      responses: [],
+                      documentAnswer: s.finalAnswer,
+                      pinned: false,
+                      createdAt: new Date().toISOString(),
+                    };
+                    setConversations((prev) => [entry, ...prev.filter((c) => c.id !== s.id)].slice(0, 50));
+                  }
+                }}
+              />
+            )}
             {activeSection === 'compare' && (
               <ComparisonView
                 question={lastQuestion}
@@ -874,7 +902,9 @@ function NexoraAppShell() {
                       console.error('Failed to load conversation detail:', err);
                     }
                   }
-                  if (hydrated.mode === 'DOCUMENT_QA') {
+                  if (hydrated.mode === 'MULTI_AGENT') {
+                    openWorkspace('multiagent');
+                  } else if (hydrated.mode === 'DOCUMENT_QA') {
                     setReopenedDoc({
                       title: hydrated.title,
                       question: hydrated.question,

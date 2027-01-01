@@ -6,7 +6,7 @@ import type { DebateRunResult, JudgeEvaluationResult } from './ComparisonView';
 export interface SavedConversation {
   id: string;
   title: string;
-  mode: 'ARENA' | 'JUDGE' | 'DEBATE' | 'DOCUMENT_QA';
+  mode: 'ARENA' | 'JUDGE' | 'DEBATE' | 'DOCUMENT_QA' | 'MULTI_AGENT';
   question: string;
   responses: ProviderResponse[];
   evaluation?: JudgeEvaluationResult | null;
@@ -95,7 +95,7 @@ export function HistoryView({
       {/* Search & Mode Filter */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
         <div className="flex items-center gap-1 flex-wrap p-1 rounded-lg bg-slate-200/70 dark:bg-slate-800/80">
-          {(['ALL', 'ARENA', 'JUDGE', 'DEBATE', 'DOCUMENT_QA'] as const).map((m) => (
+          {(['ALL', 'MULTI_AGENT', 'ARENA', 'JUDGE', 'DEBATE', 'DOCUMENT_QA'] as const).map((m) => (
             <button
               key={m}
               type="button"

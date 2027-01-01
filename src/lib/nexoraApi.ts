@@ -73,7 +73,7 @@ export interface ResearchSearchResponse {
 export interface ConversationDto {
   id: string;
   title: string;
-  mode: 'ARENA' | 'COMPARISON' | 'DEBATE' | 'DOCUMENT_QA';
+  mode: 'ARENA' | 'COMPARISON' | 'DEBATE' | 'DOCUMENT_QA' | 'MULTI_AGENT';
   folderLabel?: string | null;
   pinned: boolean;
   createdAt: string;
@@ -190,6 +190,158 @@ export interface UsageSummaryDto {
     outputTokens: number;
     errorCode?: string;
   }[];
+}
+
+export type MultiAgentStrategy =
+  | 'PARALLEL'
+  | 'DEBATE'
+  | 'SEQUENTIAL'
+  | 'CONSENSUS'
+  | 'RESEARCH_ASSISTED';
+
+export interface MultiAgentCostDto {
+  status: 'UNKNOWN' | 'ESTIMATED' | 'ACTUAL';
+  display: string;
+  minUsd?: number | null;
+  maxUsd?: number | null;
+  amount?: number | null;
+}
+
+export interface MultiAgentPlannedSlotDto {
+  agentSlot: number;
+  roleKey: string;
+  roleDisplayName: string;
+  purpose: string;
+  modelCode: string;
+  providerKey: string;
+  systemPromptVersion: string;
+  maxOutputTokens: number;
+  temperature: number;
+  modelReused: boolean;
+}
+
+export interface MultiAgentPlannedStageDto {
+  stageIndex: number;
+  stageName: string;
+  roundNumber: number;
+  parallel: boolean;
+  requiresPeerOutputs: boolean;
+  finalSynthesisStage: boolean;
+  slots: MultiAgentPlannedSlotDto[];
+}
+
+export interface MultiAgentPlanDto {
+  strategy: MultiAgentStrategy;
+  agentCount: number;
+  stages: MultiAgentPlannedStageDto[];
+  plannedCalls: number;
+  maxCalls: number;
+  maxRounds: number;
+  tokenBudget: number;
+  maxSessionDurationMs: number;
+  maxStageDurationMs: number;
+  perCallTimeoutSeconds: number;
+  modelReuseCount: number;
+  quotaUnitsReserved: number;
+  cost: MultiAgentCostDto;
+  warnings: string[];
+}
+
+export interface MultiAgentExecutionDto {
+  id: string;
+  sessionId: string;
+  parentExecutionId?: string | null;
+  agentSlot: number;
+  roleKey: string;
+  stageIndex: number;
+  roundNumber: number;
+  providerId: string;
+  modelId: string;
+  status: string;
+  outputText?: string | null;
+  inputTokens?: number | null;
+  outputTokens?: number | null;
+  cost: MultiAgentCostDto;
+  latencyMs?: number | null;
+  ttftMs?: number | null;
+  fallbackUsed: boolean;
+  retryCount: number;
+  errorCode?: string | null;
+  errorMessage?: string | null;
+  startedAt?: string | null;
+  completedAt?: string | null;
+}
+
+export interface MultiAgentEvidenceLinkDto {
+  agentExecutionId?: string | null;
+  sourceType: 'RESEARCH_SOURCE' | 'DOCUMENT_CHUNK' | 'AGENT_EXECUTION';
+  sourceId: string;
+  citationLabel: string;
+}
+
+export interface MultiAgentSessionSummaryDto {
+  id: string;
+  conversationId: string;
+  messageId: string;
+  strategy: MultiAgentStrategy;
+  status: string;
+  requestedAgents: number;
+  maxCalls: number;
+  callsExecuted: number;
+  maxRounds: number;
+  roundsExecuted: number;
+  inputTokensTotal: number;
+  outputTokensTotal: number;
+  quotaReserved: number;
+  quotaCharged: number;
+  cost: MultiAgentCostDto;
+  finalAnswerPreview?: string | null;
+  durationMs?: number | null;
+  startedAt?: string | null;
+  completedAt?: string | null;
+  createdAt: string;
+}
+
+export interface MultiAgentSessionDetailDto {
+  id: string;
+  conversationId: string;
+  messageId: string;
+  strategy: MultiAgentStrategy;
+  status: string;
+  requestedAgents: number;
+  maxCalls: number;
+  callsExecuted: number;
+  maxRounds: number;
+  roundsExecuted: number;
+  tokenBudget: number;
+  inputTokensTotal: number;
+  outputTokensTotal: number;
+  quotaReserved: number;
+  quotaCharged: number;
+  cost: MultiAgentCostDto;
+  finalAnswer?: string | null;
+  uncertaintyNotes?: string | null;
+  errorSummary?: string | null;
+  durationMs?: number | null;
+  startedAt?: string | null;
+  completedAt?: string | null;
+  createdAt?: string | null;
+  executions: MultiAgentExecutionDto[];
+  evidenceLinks: MultiAgentEvidenceLinkDto[];
+}
+
+export interface MultiAgentRequestPayload {
+  prompt: string;
+  strategy: MultiAgentStrategy;
+  agentCount: 2 | 4 | 6 | 8;
+  conversationId?: string;
+  documentId?: string;
+  preferLowCost?: boolean;
+  modelIds?: string[];
+  maxTokenBudget?: number;
+  maxCalls?: number;
+  maxDurationMs?: number;
+  clientRequestId?: string;
 }
 
 export const nexoraApi = {
@@ -406,4 +558,49 @@ export const nexoraApi = {
   // Usage
   getUsageSummary: () =>
     apiJson<UsageSummaryDto>('/api/v1/usage/summary', {}, { fallbackError: 'Unable to load usage analytics right now.' }),
+
+  // Multi-Agent Studio
+  planMultiAgent: (payload: MultiAgentRequestPayload) =>
+    apiJson<MultiAgentPlanDto>('/api/v1/multi-agent/plan', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+
+  runMultiAgent: (payload: MultiAgentRequestPayload) =>
+    apiJson<MultiAgentSessionDetailDto>('/api/v1/multi-agent/run', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+
+  streamMultiAgent: (payload: MultiAgentRequestPayload, signal?: AbortSignal) =>
+    apiFetch('/api/v1/multi-agent/stream', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      signal,
+      body: JSON.stringify(payload),
+    }),
+
+  cancelMultiAgentSession: (sessionId: string) =>
+    apiJson<{ cancelled: boolean; sessionId: string }>(
+      `/api/v1/multi-agent/sessions/${encodeURIComponent(sessionId)}/cancel`,
+      { method: 'POST' }
+    ),
+
+  listMultiAgentSessions: (page = 0, size = 20, conversationId?: string) => {
+    const params = new URLSearchParams({ page: String(page), size: String(size) });
+    if (conversationId?.trim()) params.set('conversationId', conversationId.trim());
+    return apiJson<PagedResponseDto<MultiAgentSessionSummaryDto>>(
+      `/api/v1/multi-agent/sessions?${params.toString()}`
+    );
+  },
+
+  getMultiAgentSession: (sessionId: string) =>
+    apiJson<MultiAgentSessionDetailDto>(`/api/v1/multi-agent/sessions/${encodeURIComponent(sessionId)}`),
+
+  deleteMultiAgentSession: (sessionId: string) =>
+    apiJson<{ deleted: boolean }>(`/api/v1/multi-agent/sessions/${encodeURIComponent(sessionId)}`, {
+      method: 'DELETE',
+    }),
 };
