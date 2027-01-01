@@ -117,6 +117,19 @@ nexora:
     brave-search-api-key: ${BRAVE_SEARCH_API_KEY:}
     max-results: ${RESEARCH_MAX_RESULTS:5}
     timeout-seconds: ${RESEARCH_TIMEOUT_SECONDS:15}
+  multi-agent:
+    max-total-calls: ${MA_MAX_TOTAL_CALLS:10}
+    max-rounds: ${MA_MAX_ROUNDS:2}
+    max-session-tokens: ${MA_MAX_SESSION_TOKENS:24000}
+    max-output-tokens-per-agent: ${MA_MAX_OUTPUT_TOKENS_PER_AGENT:2048}
+    max-prompt-chars: ${MA_MAX_PROMPT_CHARS:16000}
+    max-context-chars-per-stage: ${MA_MAX_CONTEXT_CHARS_PER_STAGE:24000}
+    max-session-duration-ms: ${MA_MAX_SESSION_DURATION_MS:120000}
+    max-stage-duration-ms: ${MA_MAX_STAGE_DURATION_MS:60000}
+    per-call-timeout-seconds: ${MA_PER_CALL_TIMEOUT_SECONDS:45}
+    max-fallbacks-per-slot: ${MA_MAX_FALLBACKS_PER_SLOT:1}
+    min-primary-success-for-partial: ${MA_MIN_PRIMARY_SUCCESS_FOR_PARTIAL:1}
+    default-monthly-token-budget: ${MA_DEFAULT_MONTHLY_TOKEN_BUDGET:500000}
 
 springdoc:
   api-docs:

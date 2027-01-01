@@ -25,4 +25,18 @@ public interface DailyUserQuotaRepository extends JpaRepository<DailyUserQuota, 
             @Param("dayKey") String dayKey,
             @Param("delta") int delta,
             @Param("now") Instant now);
+
+    /**
+     * Atomic refund of unused reserved quota units, clamped so used_count never becomes negative.
+     */
+    @Modifying
+    @Query("UPDATE DailyUserQuota q SET "
+            + "q.usedCount = CASE WHEN q.usedCount >= :delta THEN q.usedCount - :delta ELSE 0 END, "
+            + "q.updatedAt = :now "
+            + "WHERE q.userId = :userId AND q.dayKey = :dayKey")
+    int decrementSafely(
+            @Param("userId") String userId,
+            @Param("dayKey") String dayKey,
+            @Param("delta") int delta,
+            @Param("now") Instant now);
 }

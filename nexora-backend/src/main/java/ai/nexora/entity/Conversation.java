@@ -8,7 +8,7 @@ import java.util.UUID;
 @Table(name = "conversations")
 public class Conversation {
 
-    public enum Mode { ARENA, COMPARISON, DEBATE, DOCUMENT_QA }
+    public enum Mode { ARENA, COMPARISON, DEBATE, DOCUMENT_QA, MULTI_AGENT }
 
     @Id
     @Column(name = "id", length = 36, nullable = false, updatable = false)

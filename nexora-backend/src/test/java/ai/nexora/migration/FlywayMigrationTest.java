@@ -104,6 +104,46 @@ class FlywayMigrationTest {
                 assertTrue(rs.next());
                 assertEquals(1, rs.getInt(1), "V6 must allow RESEARCH in usage_logs.request_type.");
             }
+
+            // Verify V7 multi-agent schema, enum expansions, unknown cost defaults, and slot uniqueness
+            assertTrue(result.migrationsExecuted >= 7, "Expected V1–V7 migrations to run.");
+
+            stmt.executeUpdate("INSERT INTO conversations (id, user_id, title, mode) VALUES ('c-ma', 'u-1', 'MA Session', 'MULTI_AGENT')");
+            stmt.executeUpdate("INSERT INTO messages (id, conversation_id, sender_type, task_category, content) VALUES ('m-ma', 'c-ma', 'USER', 'REASONING', 'compare')");
+            stmt.executeUpdate("INSERT INTO usage_logs (user_id, provider_id, model_id, request_type, outcome) "
+                    + "VALUES ('u-1', '" + providerId + "', '" + modelId + "', 'MULTI_AGENT', 'SUCCESS')");
+            stmt.executeUpdate("INSERT INTO response_evaluations (id, message_id, judge_model_id, evaluation_type, rubric_json, consolidated_answer) "
+                    + "VALUES ('ev-cons', 'm-ma', '" + modelId + "', 'CONSENSUS', '[]', 'Consensus answer')");
+
+            stmt.executeUpdate("INSERT INTO multi_agent_sessions "
+                    + "(id, conversation_id, message_id, user_id, strategy, status, requested_agents, max_calls, max_rounds, token_budget, max_duration_ms, plan_json) "
+                    + "VALUES ('ma-1', 'c-ma', 'm-ma', 'u-1', 'DEBATE', 'COMPLETED', 4, 6, 2, 24000, 120000, '{}')");
+
+            try (ResultSet rs = stmt.executeQuery("SELECT cost_status, estimated_cost_usd, actual_cost_usd FROM multi_agent_sessions WHERE id = 'ma-1'")) {
+                assertTrue(rs.next());
+                assertEquals("UNKNOWN", rs.getString("cost_status"), "Cost must default to UNKNOWN when prices are unseeded.");
+                assertNull(rs.getBigDecimal("estimated_cost_usd"));
+                assertNull(rs.getBigDecimal("actual_cost_usd"));
+            }
+
+            // Two different roles sharing the same model in the same stage & round MUST succeed
+            stmt.executeUpdate("INSERT INTO agent_executions "
+                    + "(id, session_id, agent_slot, role_key, stage_index, round_number, provider_id, model_id, status, system_prompt_version, input_summary_hash) "
+                    + "VALUES ('ae-1', 'ma-1', 1, 'ANALYST', 0, 1, 'gemini', '" + modelId + "', 'SUCCESS', 'v1.0', '" + "a".repeat(64) + "')");
+            stmt.executeUpdate("INSERT INTO agent_executions "
+                    + "(id, session_id, agent_slot, role_key, stage_index, round_number, provider_id, model_id, status, system_prompt_version, input_summary_hash) "
+                    + "VALUES ('ae-2', 'ma-1', 2, 'CRITICAL_REVIEWER', 0, 1, 'gemini', '" + modelId + "', 'SUCCESS', 'v1.0', '" + "b".repeat(64) + "')");
+
+            stmt.executeUpdate("INSERT INTO agent_evidence_links (id, session_id, agent_execution_id, source_type, source_id, citation_label) "
+                    + "VALUES ('el-1', 'ma-1', NULL, 'AGENT_EXECUTION', 'ae-1', '[A1]')");
+
+            stmt.executeUpdate("INSERT INTO user_monthly_token_usage (user_id, year_month, input_tokens, output_tokens) "
+                    + "VALUES ('u-1', '2027-01', 100, 200)");
+
+            try (ResultSet rs = stmt.executeQuery("SELECT COUNT(*) FROM agent_executions WHERE session_id = 'ma-1'")) {
+                assertTrue(rs.next());
+                assertEquals(2, rs.getInt(1));
+            }
         }
     }
 }

@@ -8,7 +8,7 @@ import java.util.UUID;
 @Table(name = "response_evaluations")
 public class ResponseEvaluation {
 
-    public enum EvaluationType { COMPARISON, JUDGE, DEBATE_VERDICT }
+    public enum EvaluationType { COMPARISON, JUDGE, DEBATE_VERDICT, CONSENSUS }
 
     @Id
     @Column(name = "id", length = 36, nullable = false, updatable = false)

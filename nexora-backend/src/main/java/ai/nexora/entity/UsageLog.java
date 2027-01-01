@@ -8,7 +8,7 @@ import java.time.Instant;
 @Table(name = "usage_logs")
 public class UsageLog {
 
-    public enum RequestType { ARENA, JUDGE, DEBATE, DOC_QA, RESEARCH, HEALTH }
+    public enum RequestType { ARENA, JUDGE, DEBATE, DOC_QA, RESEARCH, HEALTH, MULTI_AGENT }
     public enum Outcome { SUCCESS, PARTIAL, CANCELLED, RATE_LIMITED, TIMEOUT, ERROR, QUOTA_BLOCKED }
 
     @Id
