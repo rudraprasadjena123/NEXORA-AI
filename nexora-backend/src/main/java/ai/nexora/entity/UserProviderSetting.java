@@ -24,8 +24,7 @@ public class UserProviderSetting {
     @JoinColumn(name = "provider_id", nullable = false)
     private AiProvider provider;
 
-    @Lob
-    @Column(name = "encrypted_api_key")
+    @Column(name = "encrypted_api_key", columnDefinition = "TEXT")
     private String encryptedApiKey;
 
     @Column(name = "key_iv", length = 16)
