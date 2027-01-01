@@ -252,7 +252,7 @@ public class MultiAgentCoordinator {
                     if (st == AgentExecution.Status.SUCCESS && outcome.artifact() != null) {
                         stageSuccessCount++;
                         accumulatedArtifacts.add(outcome.artifact());
-                        latestExecIdBySlot.put(outcome.execution().getAgentSlot(), outcome.execution().getId());
+                        latestExecIdBySlot.put((int) outcome.execution().getAgentSlot(), outcome.execution().getId());
                         if (stage.finalSynthesisStage()) {
                             finalSynthesisText = outcome.execution().getOutputText();
                             finalSynthesisExecId = outcome.execution().getId();
@@ -261,7 +261,7 @@ public class MultiAgentCoordinator {
                         stageSuccessCount++;
                         hadFailureOrPartial = true;
                         accumulatedArtifacts.add(outcome.artifact());
-                        latestExecIdBySlot.put(outcome.execution().getAgentSlot(), outcome.execution().getId());
+                        latestExecIdBySlot.put((int) outcome.execution().getAgentSlot(), outcome.execution().getId());
                         uncertaintyNotes.add(outcome.execution().getRoleKey() + " returned a partial response.");
                     } else if (st == AgentExecution.Status.CANCELLED) {
                         stoppedByCancel = true;

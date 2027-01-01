@@ -10,6 +10,7 @@ jobs:
   web-and-express:
     name: TypeScript Check, Tests & Build
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
 
@@ -35,6 +36,7 @@ jobs:
   spring-backend:
     name: Java 21 Spring Boot Tests & Package
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
 
