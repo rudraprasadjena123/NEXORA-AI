@@ -137,7 +137,7 @@ class FlywayMigrationTest {
             stmt.executeUpdate("INSERT INTO agent_evidence_links (id, session_id, agent_execution_id, source_type, source_id, citation_label) "
                     + "VALUES ('el-1', 'ma-1', NULL, 'AGENT_EXECUTION', 'ae-1', '[A1]')");
 
-            stmt.executeUpdate("INSERT INTO user_monthly_token_usage (user_id, year_month, input_tokens, output_tokens) "
+            stmt.executeUpdate("INSERT INTO user_monthly_token_usage (user_id, `year_month`, input_tokens, output_tokens) "
                     + "VALUES ('u-1', '2027-01', 100, 200)");
 
             try (ResultSet rs = stmt.executeQuery("SELECT COUNT(*) FROM agent_executions WHERE session_id = 'ma-1'")) {

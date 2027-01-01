@@ -14,7 +14,7 @@ public interface UserMonthlyTokenUsageRepository extends JpaRepository<UserMonth
 
     Optional<UserMonthlyTokenUsage> findByUserIdAndYearMonth(String userId, String yearMonth);
 
-    @Modifying
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("UPDATE UserMonthlyTokenUsage u "
             + "SET u.inputTokens = u.inputTokens + :inTokens, "
             + "u.outputTokens = u.outputTokens + :outTokens, "
@@ -27,7 +27,7 @@ public interface UserMonthlyTokenUsageRepository extends JpaRepository<UserMonth
             @Param("outTokens") long outTokens,
             @Param("now") Instant now);
 
-    @Modifying
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("UPDATE UserMonthlyTokenUsage u "
             + "SET u.inputTokens = u.inputTokens + :inTokens, "
             + "u.outputTokens = u.outputTokens + :outTokens, "

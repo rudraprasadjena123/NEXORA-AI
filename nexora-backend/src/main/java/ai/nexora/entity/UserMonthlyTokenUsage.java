@@ -39,7 +39,7 @@ public class UserMonthlyTokenUsage {
     private String userId;
 
     @Id
-    @Column(name = "year_month", length = 7, nullable = false)
+    @Column(name = "`year_month`", length = 7, nullable = false)
     private String yearMonth;
 
     @Column(name = "input_tokens", nullable = false)

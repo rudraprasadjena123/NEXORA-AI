@@ -17,7 +17,7 @@ public interface DailyUserQuotaRepository extends JpaRepository<DailyUserQuota, 
      * Atomic conditional increment preventing race conditions under concurrent requests.
      * Returns 1 when quota was incremented, 0 when the user would exceed limit_count.
      */
-    @Modifying
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("UPDATE DailyUserQuota q SET q.usedCount = q.usedCount + :delta, q.updatedAt = :now "
             + "WHERE q.userId = :userId AND q.dayKey = :dayKey AND (q.usedCount + :delta) <= q.limitCount")
     int incrementIfWithinLimit(
@@ -29,7 +29,7 @@ public interface DailyUserQuotaRepository extends JpaRepository<DailyUserQuota, 
     /**
      * Atomic refund of unused reserved quota units, clamped so used_count never becomes negative.
      */
-    @Modifying
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("UPDATE DailyUserQuota q SET "
             + "q.usedCount = CASE WHEN q.usedCount >= :delta THEN q.usedCount - :delta ELSE 0 END, "
             + "q.updatedAt = :now "
