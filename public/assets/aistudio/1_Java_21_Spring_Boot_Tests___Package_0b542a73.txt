@@ -1,0 +1,801 @@
+﻿2027-01-01T14:44:54.7685096Z Current runner version: '2.338.2'
+2027-01-01T14:44:54.7704861Z ##[group]Runner Image Provisioner
+2027-01-01T14:44:54.7705481Z Hosted Compute Agent
+2027-01-01T14:44:54.7705854Z Version: 20261216.650
+2027-01-01T14:44:54.7706257Z Commit: 986ba954cf47196e0e30b8eb79190c7831863610
+2027-01-01T14:44:54.7706774Z Build Date: 2026-12-16T19:58:31Z
+2027-01-01T14:44:54.7707194Z Worker ID: {0306b298-761c-4b81-9d59-998dc0b4fab6}
+2027-01-01T14:44:54.7707611Z Region: southcentralus
+2027-01-01T14:44:54.7708013Z Cloud: Azure
+2027-01-01T14:44:54.7708376Z ##[endgroup]
+2027-01-01T14:44:54.7709251Z ##[group]Operating System
+2027-01-01T14:44:54.7709623Z Ubuntu
+2027-01-01T14:44:54.7709941Z 26.04.1
+2027-01-01T14:44:54.7710303Z LTS
+2027-01-01T14:44:54.7710621Z ##[endgroup]
+2027-01-01T14:44:54.7711010Z ##[group]Runner Image
+2027-01-01T14:44:54.7711384Z Image: ubuntu-26.04
+2027-01-01T14:44:54.7711741Z Version: 20261220.41.1
+2027-01-01T14:44:54.7712560Z Included Software: https://github.com/actions/runner-images/blob/ubuntu26/20261220.41/images/ubuntu/Ubuntu2604-Readme.md
+2027-01-01T14:44:54.7713649Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261220.41
+2027-01-01T14:44:54.7714228Z ##[endgroup]
+2027-01-01T14:44:54.7715277Z ##[group]GITHUB_TOKEN Permissions
+2027-01-01T14:44:54.7716683Z Contents: read
+2027-01-01T14:44:54.7717084Z Metadata: read
+2027-01-01T14:44:54.7717532Z Packages: read
+2027-01-01T14:44:54.7717884Z ##[endgroup]
+2027-01-01T14:44:54.7719343Z Secret source: Actions
+2027-01-01T14:44:54.7719896Z Cache mode: write
+2027-01-01T14:44:54.7720420Z Prepare workflow directory
+2027-01-01T14:44:54.7956007Z Prepare all required actions
+2027-01-01T14:44:54.8019718Z Getting action download info
+2027-01-01T14:44:55.1692049Z Download action repository 'actions/checkout@v4' (SHA:11d5960a326750d5838078e36cf38b85af677262)
+2027-01-01T14:44:55.2417032Z Download action repository 'actions/setup-java@v4' (SHA:cf277c60eb25467037889841efdb72551f06f6c3)
+2027-01-01T14:44:55.7037172Z Download action repository 'actions/upload-artifact@v4' (SHA:ea165f8d65b6e75b540449e92b4886f43607fa02)
+2027-01-01T14:44:55.8936129Z Complete job name: Java 21 Spring Boot Tests & Package
+2027-01-01T14:44:55.9529776Z ##[group]Run actions/checkout@v4
+2027-01-01T14:44:55.9530340Z with:
+2027-01-01T14:44:55.9530701Z   repository: rudraprasadjena123/NEXORA-AI
+2027-01-01T14:44:55.9535877Z   token: ***
+2027-01-01T14:44:55.9536154Z   ssh-strict: true
+2027-01-01T14:44:55.9536451Z   ssh-user: git
+2027-01-01T14:44:55.9536750Z   persist-credentials: true
+2027-01-01T14:44:55.9537095Z   clean: true
+2027-01-01T14:44:55.9537404Z   sparse-checkout-cone-mode: true
+2027-01-01T14:44:55.9537789Z   fetch-depth: 1
+2027-01-01T14:44:55.9538076Z   fetch-tags: false
+2027-01-01T14:44:55.9538376Z   show-progress: true
+2027-01-01T14:44:55.9538698Z   lfs: false
+2027-01-01T14:44:55.9538973Z   submodules: false
+2027-01-01T14:44:55.9539287Z   set-safe-directory: true
+2027-01-01T14:44:55.9539650Z   allow-unsafe-pr-checkout: false
+2027-01-01T14:44:55.9540145Z ##[endgroup]
+2027-01-01T14:44:56.0252345Z Syncing repository: rudraprasadjena123/NEXORA-AI
+2027-01-01T14:44:56.0254486Z ##[group]Getting Git version info
+2027-01-01T14:44:56.0255495Z Working directory is '/home/runner/work/NEXORA-AI/NEXORA-AI'
+2027-01-01T14:44:56.0256810Z [command]/usr/bin/git version
+2027-01-01T14:44:56.0257204Z git version 2.56.1
+2027-01-01T14:44:56.0268898Z ##[endgroup]
+2027-01-01T14:44:56.0281121Z Temporarily overriding HOME='/home/runner/work/_temp/076cbe54-ac49-4e1e-b142-c8bee2fbb713' before making global git config changes
+2027-01-01T14:44:56.0282740Z Adding repository directory to the temporary git global config as a safe directory
+2027-01-01T14:44:56.0284502Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/NEXORA-AI/NEXORA-AI
+2027-01-01T14:44:56.0345151Z Deleting the contents of '/home/runner/work/NEXORA-AI/NEXORA-AI'
+2027-01-01T14:44:56.0348849Z ##[group]Initializing the repository
+2027-01-01T14:44:56.0355758Z [command]/usr/bin/git init /home/runner/work/NEXORA-AI/NEXORA-AI
+2027-01-01T14:44:56.0462704Z hint: Using 'master' as the name for the initial branch. This default branch name
+2027-01-01T14:44:56.0464426Z hint: will change to "main" in Git 3.0. To configure the initial branch name
+2027-01-01T14:44:56.0465712Z hint: to use in all of your new repositories, which will suppress this warning,
+2027-01-01T14:44:56.0466961Z hint: call:
+2027-01-01T14:44:56.0467550Z hint:
+2027-01-01T14:44:56.0468333Z hint: 	git config --global init.defaultBranch <name>
+2027-01-01T14:44:56.0469325Z hint:
+2027-01-01T14:44:56.0470193Z hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+2027-01-01T14:44:56.0471766Z hint: 'development'. The just-created branch can be renamed via this command:
+2027-01-01T14:44:56.0472933Z hint:
+2027-01-01T14:44:56.0473462Z hint: 	git branch -m <name>
+2027-01-01T14:44:56.0473978Z hint:
+2027-01-01T14:44:56.0474741Z hint: Disable this message with "git config set advice.defaultBranchName false"
+2027-01-01T14:44:56.0478507Z Initialized empty Git repository in /home/runner/work/NEXORA-AI/NEXORA-AI/.git/
+2027-01-01T14:44:56.0488774Z [command]/usr/bin/git remote add origin https://github.com/rudraprasadjena123/NEXORA-AI
+2027-01-01T14:44:56.0541349Z ##[endgroup]
+2027-01-01T14:44:56.0542297Z ##[group]Disabling automatic garbage collection
+2027-01-01T14:44:56.0544834Z [command]/usr/bin/git config --local gc.auto 0
+2027-01-01T14:44:56.0595238Z ##[endgroup]
+2027-01-01T14:44:56.0596095Z ##[group]Setting up auth
+2027-01-01T14:44:56.0601057Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2027-01-01T14:44:56.0637116Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2027-01-01T14:44:56.1015384Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2027-01-01T14:44:56.1046098Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2027-01-01T14:44:56.1270052Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2027-01-01T14:44:56.1299779Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2027-01-01T14:44:56.1524275Z [command]/usr/bin/git config --local http.https://github.com/.extraheader AUTHORIZATION: basic ***
+2027-01-01T14:44:56.1559608Z ##[endgroup]
+2027-01-01T14:44:56.1560294Z ##[group]Fetching the repository
+2027-01-01T14:44:56.1566920Z [command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +c58f1edf7b76e2ae7252b9db78a348695a2c3933:refs/remotes/origin/main
+2027-01-01T14:44:56.6836251Z From https://github.com/rudraprasadjena123/NEXORA-AI
+2027-01-01T14:44:56.6838504Z  * [new ref]         c58f1edf7b76e2ae7252b9db78a348695a2c3933 -> origin/main
+2027-01-01T14:44:56.6841786Z ##[endgroup]
+2027-01-01T14:44:56.6842820Z ##[group]Determining the checkout info
+2027-01-01T14:44:56.6844189Z ##[endgroup]
+2027-01-01T14:44:56.6847133Z [command]/usr/bin/git sparse-checkout disable
+2027-01-01T14:44:56.6892923Z [command]/usr/bin/git config --local --unset-all extensions.worktreeConfig
+2027-01-01T14:44:56.6919823Z ##[group]Checking out the ref
+2027-01-01T14:44:56.6922507Z [command]/usr/bin/git checkout --progress --force -B main refs/remotes/origin/main
+2027-01-01T14:44:56.7097867Z Switched to a new branch 'main'
+2027-01-01T14:44:56.7101630Z branch 'main' set up to track 'origin/main'.
+2027-01-01T14:44:56.7144594Z ##[endgroup]
+2027-01-01T14:44:56.7146666Z [command]/usr/bin/git log -1 --format=%H
+2027-01-01T14:44:56.7168172Z c58f1edf7b76e2ae7252b9db78a348695a2c3933
+2027-01-01T14:44:56.7527106Z ##[group]Run actions/setup-java@v4
+2027-01-01T14:44:56.7527935Z with:
+2027-01-01T14:44:56.7528645Z   distribution: temurin
+2027-01-01T14:44:56.7529375Z   java-version: 21
+2027-01-01T14:44:56.7530335Z   cache: maven
+2027-01-01T14:44:56.7531048Z   java-package: jdk
+2027-01-01T14:44:56.7531806Z   check-latest: false
+2027-01-01T14:44:56.7532511Z   server-id: github
+2027-01-01T14:44:56.7533232Z   server-username: GITHUB_ACTOR
+2027-01-01T14:44:56.7534202Z   server-password: GITHUB_TOKEN
+2027-01-01T14:44:56.7534963Z   overwrite-settings: true
+2027-01-01T14:44:56.7535716Z   job-status: success
+2027-01-01T14:44:56.7539021Z   token: ***
+2027-01-01T14:44:56.7539754Z ##[endgroup]
+2027-01-01T14:44:56.8737468Z ##[warning]setup-java v4 is deprecated and will no longer receive updates. Please migrate to actions/setup-java@v5.
+2027-01-01T14:44:56.8745151Z ##[group]Installed distributions
+2027-01-01T14:44:56.8757981Z Resolved Java 21.0.13+2 from tool-cache
+2027-01-01T14:44:56.8758761Z Setting Java 21.0.13+2 as the default
+2027-01-01T14:44:56.8765202Z (node:2105) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+2027-01-01T14:44:56.8766220Z (Use `node --trace-deprecation ...` to show where the warning was created)
+2027-01-01T14:44:56.8767164Z Creating toolchains.xml for JDK version 21 from temurin
+2027-01-01T14:44:56.8832742Z Writing to /home/runner/.m2/toolchains.xml
+2027-01-01T14:44:56.8833241Z 
+2027-01-01T14:44:56.8833682Z Java configuration:
+2027-01-01T14:44:56.8834211Z   Distribution: temurin
+2027-01-01T14:44:56.8834728Z   Version: 21.0.13+2
+2027-01-01T14:44:56.8835500Z   Path: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/21.0.13-2/x64
+2027-01-01T14:44:56.8835897Z 
+2027-01-01T14:44:56.8836683Z ##[endgroup]
+2027-01-01T14:44:56.8854450Z Creating settings.xml with server-id: github
+2027-01-01T14:44:56.8861804Z Writing to /home/runner/.m2/settings.xml
+2027-01-01T14:44:57.0744141Z Cache hit for: setup-java-Linux-x64-maven-392d608bb117fada65b7c080ff9107d234a16155b92fedf380ac80a40a84d34e
+2027-01-01T14:44:57.0820333Z (node:2105) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.
+2027-01-01T14:44:58.2644856Z Received 134217728 of 187325033 (71.6%), 124.9 MBs/sec
+2027-01-01T14:44:58.5600523Z Received 187325033 of 187325033 (100.0%), 135.0 MBs/sec
+2027-01-01T14:44:58.5601070Z Cache Size: ~179 MB (187325033 B)
+2027-01-01T14:44:58.5695980Z [command]/usr/bin/tar -xf /home/runner/work/_temp/53e22eed-9377-4fc4-bc6e-5272948e1676/cache.tzst -P -C /home/runner/work/NEXORA-AI/NEXORA-AI --use-compress-program unzstd
+2027-01-01T14:44:58.9028103Z Cache restored successfully
+2027-01-01T14:44:58.9109110Z Cache restored from key: setup-java-Linux-x64-maven-392d608bb117fada65b7c080ff9107d234a16155b92fedf380ac80a40a84d34e
+2027-01-01T14:44:58.9710804Z ##[group]Run docker version
+2027-01-01T14:44:58.9711061Z [36;1mdocker version[0m
+2027-01-01T14:44:58.9711270Z [36;1mdocker info --format 'ServerVersion={{.ServerVersion}}'[0m
+2027-01-01T14:44:58.9769434Z shell: /usr/bin/bash -e {0}
+2027-01-01T14:44:58.9769615Z env:
+2027-01-01T14:44:58.9769797Z   JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/21.0.13-2/x64
+2027-01-01T14:44:58.9770062Z   JAVA_HOME_21_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/21.0.13-2/x64
+2027-01-01T14:44:58.9770273Z ##[endgroup]
+2027-01-01T14:44:59.0817745Z Client: Docker Engine - Community
+2027-01-01T14:44:59.0818114Z  Version:           29.4.2
+2027-01-01T14:44:59.0818331Z  API version:       1.54
+2027-01-01T14:44:59.0818569Z  Go version:        go1.26.2
+2027-01-01T14:44:59.0818817Z  Git commit:        055a478
+2027-01-01T14:44:59.0819046Z  Built:             Fri May  1 10:24:04 2026
+2027-01-01T14:44:59.0819296Z  OS/Arch:           linux/amd64
+2027-01-01T14:44:59.0819585Z  Context:           default
+2027-01-01T14:44:59.0819705Z 
+2027-01-01T14:44:59.0819774Z Server: Docker Engine - Community
+2027-01-01T14:44:59.0819966Z  Engine:
+2027-01-01T14:44:59.0820087Z   Version:          29.4.2
+2027-01-01T14:44:59.0820252Z   API version:      1.54 (minimum version 1.40)
+2027-01-01T14:44:59.0820672Z   Go version:       go1.26.2
+2027-01-01T14:44:59.0820813Z   Git commit:       d329809
+2027-01-01T14:44:59.0821005Z   Built:            Fri May  1 10:24:04 2026
+2027-01-01T14:44:59.0821173Z   OS/Arch:          linux/amd64
+2027-01-01T14:44:59.0821361Z   Experimental:     false
+2027-01-01T14:44:59.0821498Z  containerd:
+2027-01-01T14:44:59.0821627Z   Version:          v2.4.3
+2027-01-01T14:44:59.0821819Z   GitCommit:        4c315d1b6e22360ebab31214e9e4302f503988df
+2027-01-01T14:44:59.0822008Z  runc:
+2027-01-01T14:44:59.0822147Z   Version:          1.5.3
+2027-01-01T14:44:59.0822290Z   GitCommit:        v1.5.3-0-g46365c62
+2027-01-01T14:44:59.0822468Z  docker-init:
+2027-01-01T14:44:59.0822595Z   Version:          0.19.0
+2027-01-01T14:44:59.0822742Z   GitCommit:        de40ad0
+2027-01-01T14:44:59.2818905Z ServerVersion=29.4.2
+2027-01-01T14:44:59.3182956Z ##[group]Run mvn -f nexora-backend/pom.xml -B test
+2027-01-01T14:44:59.3183299Z [36;1mmvn -f nexora-backend/pom.xml -B test[0m
+2027-01-01T14:44:59.3217412Z shell: /usr/bin/bash -e {0}
+2027-01-01T14:44:59.3217556Z env:
+2027-01-01T14:44:59.3217734Z   JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/21.0.13-2/x64
+2027-01-01T14:44:59.3218078Z   JAVA_HOME_21_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/21.0.13-2/x64
+2027-01-01T14:44:59.3218376Z ##[endgroup]
+2027-01-01T14:45:01.0622323Z [INFO] Scanning for projects...
+2027-01-01T14:45:01.2389925Z [INFO] 
+2027-01-01T14:45:01.2390905Z [INFO] ----------------------< ai.nexora:nexora-backend >----------------------
+2027-01-01T14:45:01.2391286Z [INFO] Building NEXORA AI Backend 0.3.0
+2027-01-01T14:45:01.2391544Z [INFO]   from pom.xml
+2027-01-01T14:45:01.2391824Z [INFO] --------------------------------[ jar ]---------------------------------
+2027-01-01T14:45:02.0744744Z [INFO] 
+2027-01-01T14:45:02.0748330Z [INFO] --- resources:3.3.1:resources (default-resources) @ nexora-backend ---
+2027-01-01T14:45:02.1479670Z [INFO] Copying 2 resources from src/main/resources to target/classes
+2027-01-01T14:45:02.1624535Z [INFO] Copying 7 resources from src/main/resources to target/classes
+2027-01-01T14:45:02.1633724Z [INFO] 
+2027-01-01T14:45:02.1635252Z [INFO] --- compiler:3.13.0:compile (default-compile) @ nexora-backend ---
+2027-01-01T14:45:02.2628461Z [INFO] Recompiling the module because of changed source code.
+2027-01-01T14:45:02.2685232Z [INFO] Compiling 119 source files with javac [debug parameters release 21] to target/classes
+2027-01-01T14:45:04.6015563Z [INFO] 
+2027-01-01T14:45:04.6026918Z [INFO] --- resources:3.3.1:testResources (default-testResources) @ nexora-backend ---
+2027-01-01T14:45:04.6059930Z [INFO] skip non existing resourceDirectory /home/runner/work/NEXORA-AI/NEXORA-AI/nexora-backend/src/test/resources
+2027-01-01T14:45:04.6060608Z [INFO] 
+2027-01-01T14:45:04.6081221Z [INFO] --- compiler:3.13.0:testCompile (default-testCompile) @ nexora-backend ---
+2027-01-01T14:45:04.6140035Z [INFO] Recompiling the module because of changed dependency.
+2027-01-01T14:45:04.6145855Z [INFO] Compiling 28 source files with javac [debug parameters release 21] to target/test-classes
+2027-01-01T14:45:05.4850311Z [INFO] 
+2027-01-01T14:45:05.4876977Z [INFO] --- surefire:3.2.5:test (default-test) @ nexora-backend ---
+2027-01-01T14:45:05.5915075Z [INFO] Using auto detected provider org.apache.maven.surefire.junitplatform.JUnitPlatformProvider
+2027-01-01T14:45:05.6124908Z [INFO] 
+2027-01-01T14:45:05.6144254Z [INFO] -------------------------------------------------------
+2027-01-01T14:45:05.6163895Z [INFO]  T E S T S
+2027-01-01T14:45:05.6164332Z [INFO] -------------------------------------------------------
+2027-01-01T14:45:06.1113296Z [INFO] Running ai.nexora.controller.UserIsolationMvcTest
+2027-01-01T14:45:06.4004304Z OpenJDK 64-Bit Server VM warning: Sharing is only supported for boot loader classes because bootstrap classpath has been appended
+2027-01-01T14:45:06.4344509Z WARNING: A Java agent has been loaded dynamically (/home/runner/.m2/repository/net/bytebuddy/byte-buddy-agent/1.14.19/byte-buddy-agent-1.14.19.jar)
+2027-01-01T14:45:06.4346697Z WARNING: If a serviceability tool is in use, please run with -XX:+EnableDynamicAgentLoading to hide this warning
+2027-01-01T14:45:06.4347669Z WARNING: If a serviceability tool is not in use, please run with -Djdk.instrument.traceUsage for more information
+2027-01-01T14:45:06.4350163Z WARNING: Dynamic loading of agents will be disallowed by default in a future release
+2027-01-01T14:45:07.0354943Z Standard Commons Logging discovery in action with spring-jcl: please remove commons-logging.jar from classpath in order to avoid potential conflicts
+2027-01-01T14:45:07.2374830Z 14:45:07.141 [main] INFO org.hibernate.validator.internal.util.Version -- HV000001: Hibernate Validator 8.0.1.Final
+2027-01-01T14:45:07.5426949Z 14:45:07.535 [main] INFO org.springframework.mock.web.MockServletContext -- Initializing Spring TestDispatcherServlet ''
+2027-01-01T14:45:07.5500099Z 14:45:07.535 [main] INFO org.springframework.test.web.servlet.TestDispatcherServlet -- Initializing Servlet ''
+2027-01-01T14:45:07.5506680Z 14:45:07.538 [main] INFO org.springframework.test.web.servlet.TestDispatcherServlet -- Completed initialization in 2 ms
+2027-01-01T14:45:07.6523552Z 14:45:07.648 [main] INFO org.springframework.mock.web.MockServletContext -- Initializing Spring TestDispatcherServlet ''
+2027-01-01T14:45:07.6536370Z 14:45:07.648 [main] INFO org.springframework.test.web.servlet.TestDispatcherServlet -- Initializing Servlet ''
+2027-01-01T14:45:07.6537394Z 14:45:07.648 [main] INFO org.springframework.test.web.servlet.TestDispatcherServlet -- Completed initialization in 0 ms
+2027-01-01T14:45:07.7120469Z 14:45:07.710 [main] INFO org.springframework.mock.web.MockServletContext -- Initializing Spring TestDispatcherServlet ''
+2027-01-01T14:45:07.7136191Z 14:45:07.710 [main] INFO org.springframework.test.web.servlet.TestDispatcherServlet -- Initializing Servlet ''
+2027-01-01T14:45:07.7137002Z 14:45:07.710 [main] INFO org.springframework.test.web.servlet.TestDispatcherServlet -- Completed initialization in 0 ms
+2027-01-01T14:45:07.7751947Z [INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.630 s -- in ai.nexora.controller.UserIsolationMvcTest
+2027-01-01T14:45:07.7757627Z [INFO] Running ai.nexora.controller.ResearchControllerTest
+2027-01-01T14:45:07.8952497Z 14:45:07.890 [main] INFO org.springframework.mock.web.MockServletContext -- Initializing Spring TestDispatcherServlet ''
+2027-01-01T14:45:07.8964542Z 14:45:07.890 [main] INFO org.springframework.test.web.servlet.TestDispatcherServlet -- Initializing Servlet ''
+2027-01-01T14:45:07.8965355Z 14:45:07.890 [main] INFO org.springframework.test.web.servlet.TestDispatcherServlet -- Completed initialization in 0 ms
+2027-01-01T14:45:07.9595332Z 14:45:07.956 [main] INFO org.springframework.mock.web.MockServletContext -- Initializing Spring TestDispatcherServlet ''
+2027-01-01T14:45:07.9603611Z 14:45:07.956 [main] INFO org.springframework.test.web.servlet.TestDispatcherServlet -- Initializing Servlet ''
+2027-01-01T14:45:07.9604393Z 14:45:07.956 [main] INFO org.springframework.test.web.servlet.TestDispatcherServlet -- Completed initialization in 0 ms
+2027-01-01T14:45:07.9804814Z 14:45:07.975 [main] INFO org.springframework.mock.web.MockServletContext -- Initializing Spring TestDispatcherServlet ''
+2027-01-01T14:45:07.9805671Z 14:45:07.975 [main] INFO org.springframework.test.web.servlet.TestDispatcherServlet -- Initializing Servlet ''
+2027-01-01T14:45:07.9814254Z 14:45:07.975 [main] INFO org.springframework.test.web.servlet.TestDispatcherServlet -- Completed initialization in 0 ms
+2027-01-01T14:45:08.0135279Z [INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.248 s -- in ai.nexora.controller.ResearchControllerTest
+2027-01-01T14:45:08.0154375Z [INFO] Running ai.nexora.controller.ArenaControllerSseTest
+2027-01-01T14:45:08.0462859Z 14:45:08.036 [main] INFO org.springframework.mock.web.MockServletContext -- Initializing Spring TestDispatcherServlet ''
+2027-01-01T14:45:08.0494326Z 14:45:08.036 [main] INFO org.springframework.test.web.servlet.TestDispatcherServlet -- Initializing Servlet ''
+2027-01-01T14:45:08.0524129Z 14:45:08.036 [main] INFO org.springframework.test.web.servlet.TestDispatcherServlet -- Completed initialization in 0 ms
+2027-01-01T14:45:08.0643848Z 14:45:08.062 [main] INFO org.springframework.mock.web.MockServletContext -- Initializing Spring TestDispatcherServlet ''
+2027-01-01T14:45:08.0644762Z 14:45:08.062 [main] INFO org.springframework.test.web.servlet.TestDispatcherServlet -- Initializing Servlet ''
+2027-01-01T14:45:08.0664443Z 14:45:08.062 [main] INFO org.springframework.test.web.servlet.TestDispatcherServlet -- Completed initialization in 0 ms
+2027-01-01T14:45:08.0904815Z 14:45:08.086 [main] INFO org.springframework.mock.web.MockServletContext -- Initializing Spring TestDispatcherServlet ''
+2027-01-01T14:45:08.0909900Z 14:45:08.086 [main] INFO org.springframework.test.web.servlet.TestDispatcherServlet -- Initializing Servlet ''
+2027-01-01T14:45:08.0910945Z 14:45:08.086 [main] INFO org.springframework.test.web.servlet.TestDispatcherServlet -- Completed initialization in 0 ms
+2027-01-01T14:45:08.1112580Z [INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.107 s -- in ai.nexora.controller.ArenaControllerSseTest
+2027-01-01T14:45:08.1135791Z [INFO] Running ai.nexora.controller.MultiAgentControllerTest
+2027-01-01T14:45:08.1919713Z 14:45:08.190 [main] INFO org.springframework.mock.web.MockServletContext -- Initializing Spring TestDispatcherServlet ''
+2027-01-01T14:45:08.1933277Z 14:45:08.190 [main] INFO org.springframework.test.web.servlet.TestDispatcherServlet -- Initializing Servlet ''
+2027-01-01T14:45:08.1934304Z 14:45:08.190 [main] INFO org.springframework.test.web.servlet.TestDispatcherServlet -- Completed initialization in 0 ms
+2027-01-01T14:45:08.2555085Z 14:45:08.252 [main] INFO org.springframework.mock.web.MockServletContext -- Initializing Spring TestDispatcherServlet ''
+2027-01-01T14:45:08.2556443Z 14:45:08.252 [main] INFO org.springframework.test.web.servlet.TestDispatcherServlet -- Initializing Servlet ''
+2027-01-01T14:45:08.2557457Z 14:45:08.252 [main] INFO org.springframework.test.web.servlet.TestDispatcherServlet -- Completed initialization in 0 ms
+2027-01-01T14:45:08.3045260Z 14:45:08.302 [main] INFO org.springframework.mock.web.MockServletContext -- Initializing Spring TestDispatcherServlet ''
+2027-01-01T14:45:08.3046503Z 14:45:08.302 [main] INFO org.springframework.test.web.servlet.TestDispatcherServlet -- Initializing Servlet ''
+2027-01-01T14:45:08.3064455Z 14:45:08.302 [main] INFO org.springframework.test.web.servlet.TestDispatcherServlet -- Completed initialization in 0 ms
+2027-01-01T14:45:08.3240971Z 14:45:08.322 [main] INFO org.springframework.mock.web.MockServletContext -- Initializing Spring TestDispatcherServlet ''
+2027-01-01T14:45:08.3266163Z 14:45:08.322 [main] INFO org.springframework.test.web.servlet.TestDispatcherServlet -- Initializing Servlet ''
+2027-01-01T14:45:08.3266969Z 14:45:08.322 [main] INFO org.springframework.test.web.servlet.TestDispatcherServlet -- Completed initialization in 0 ms
+2027-01-01T14:45:08.3557888Z 14:45:08.353 [main] INFO org.springframework.mock.web.MockServletContext -- Initializing Spring TestDispatcherServlet ''
+2027-01-01T14:45:08.3587570Z 14:45:08.353 [main] INFO org.springframework.test.web.servlet.TestDispatcherServlet -- Initializing Servlet ''
+2027-01-01T14:45:08.3588746Z 14:45:08.353 [main] INFO org.springframework.test.web.servlet.TestDispatcherServlet -- Completed initialization in 0 ms
+2027-01-01T14:45:08.3794796Z [INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.261 s -- in ai.nexora.controller.MultiAgentControllerTest
+2027-01-01T14:45:08.3834481Z [INFO] Running ai.nexora.controller.DocumentControllerSecurityTest
+2027-01-01T14:45:08.7347076Z 14:45:08.732 [main] INFO org.springframework.mock.web.MockServletContext -- Initializing Spring TestDispatcherServlet ''
+2027-01-01T14:45:08.7348090Z 14:45:08.732 [main] INFO org.springframework.test.web.servlet.TestDispatcherServlet -- Initializing Servlet ''
+2027-01-01T14:45:08.7349053Z 14:45:08.732 [main] INFO org.springframework.test.web.servlet.TestDispatcherServlet -- Completed initialization in 0 ms
+2027-01-01T14:45:08.7874930Z 14:45:08.784 [main] INFO org.springframework.mock.web.MockServletContext -- Initializing Spring TestDispatcherServlet ''
+2027-01-01T14:45:08.7884531Z 14:45:08.785 [main] INFO org.springframework.test.web.servlet.TestDispatcherServlet -- Initializing Servlet ''
+2027-01-01T14:45:08.7904719Z 14:45:08.785 [main] INFO org.springframework.test.web.servlet.TestDispatcherServlet -- Completed initialization in 0 ms
+2027-01-01T14:45:08.8118162Z 14:45:08.809 [main] INFO org.springframework.mock.web.MockServletContext -- Initializing Spring TestDispatcherServlet ''
+2027-01-01T14:45:08.8119361Z 14:45:08.809 [main] INFO org.springframework.test.web.servlet.TestDispatcherServlet -- Initializing Servlet ''
+2027-01-01T14:45:08.8120664Z 14:45:08.809 [main] INFO org.springframework.test.web.servlet.TestDispatcherServlet -- Completed initialization in 0 ms
+2027-01-01T14:45:08.8290629Z 14:45:08.826 [main] INFO org.springframework.mock.web.MockServletContext -- Initializing Spring TestDispatcherServlet ''
+2027-01-01T14:45:08.8292060Z 14:45:08.827 [main] INFO org.springframework.test.web.servlet.TestDispatcherServlet -- Initializing Servlet ''
+2027-01-01T14:45:08.8292958Z 14:45:08.827 [main] INFO org.springframework.test.web.servlet.TestDispatcherServlet -- Completed initialization in 0 ms
+2027-01-01T14:45:08.8460227Z 14:45:08.844 [main] INFO org.springframework.mock.web.MockServletContext -- Initializing Spring TestDispatcherServlet ''
+2027-01-01T14:45:08.8467705Z 14:45:08.844 [main] INFO org.springframework.test.web.servlet.TestDispatcherServlet -- Initializing Servlet ''
+2027-01-01T14:45:08.8468673Z 14:45:08.844 [main] INFO org.springframework.test.web.servlet.TestDispatcherServlet -- Completed initialization in 0 ms
+2027-01-01T14:45:08.8637494Z 14:45:08.862 [main] INFO org.springframework.mock.web.MockServletContext -- Initializing Spring TestDispatcherServlet ''
+2027-01-01T14:45:08.8648395Z 14:45:08.862 [main] INFO org.springframework.test.web.servlet.TestDispatcherServlet -- Initializing Servlet ''
+2027-01-01T14:45:08.8649493Z 14:45:08.862 [main] INFO org.springframework.test.web.servlet.TestDispatcherServlet -- Completed initialization in 0 ms
+2027-01-01T14:45:08.9319579Z [INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.551 s -- in ai.nexora.controller.DocumentControllerSecurityTest
+2027-01-01T14:45:08.9320450Z [INFO] Running ai.nexora.controller.ProviderSettingsControllerTest
+2027-01-01T14:45:09.0341576Z 14:45:09.032 [main] INFO org.springframework.mock.web.MockServletContext -- Initializing Spring TestDispatcherServlet ''
+2027-01-01T14:45:09.0342489Z 14:45:09.032 [main] INFO org.springframework.test.web.servlet.TestDispatcherServlet -- Initializing Servlet ''
+2027-01-01T14:45:09.0343270Z 14:45:09.032 [main] INFO org.springframework.test.web.servlet.TestDispatcherServlet -- Completed initialization in 0 ms
+2027-01-01T14:45:09.0571414Z 14:45:09.053 [main] INFO org.springframework.mock.web.MockServletContext -- Initializing Spring TestDispatcherServlet ''
+2027-01-01T14:45:09.0572587Z 14:45:09.053 [main] INFO org.springframework.test.web.servlet.TestDispatcherServlet -- Initializing Servlet ''
+2027-01-01T14:45:09.0573594Z 14:45:09.053 [main] INFO org.springframework.test.web.servlet.TestDispatcherServlet -- Completed initialization in 0 ms
+2027-01-01T14:45:09.1085028Z 14:45:09.105 [main] INFO org.springframework.mock.web.MockServletContext -- Initializing Spring TestDispatcherServlet ''
+2027-01-01T14:45:09.1088951Z 14:45:09.105 [main] INFO org.springframework.test.web.servlet.TestDispatcherServlet -- Initializing Servlet ''
+2027-01-01T14:45:09.1097705Z 14:45:09.105 [main] INFO org.springframework.test.web.servlet.TestDispatcherServlet -- Completed initialization in 0 ms
+2027-01-01T14:45:09.1286257Z [INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.189 s -- in ai.nexora.controller.ProviderSettingsControllerTest
+2027-01-01T14:45:09.1287278Z [INFO] Running ai.nexora.controller.EvaluationAndDebateControllerTest
+2027-01-01T14:45:09.1296119Z 14:45:09.124 [main] INFO org.springframework.mock.web.MockServletContext -- Initializing Spring TestDispatcherServlet ''
+2027-01-01T14:45:09.1301698Z 14:45:09.124 [main] INFO org.springframework.test.web.servlet.TestDispatcherServlet -- Initializing Servlet ''
+2027-01-01T14:45:09.1302444Z 14:45:09.124 [main] INFO org.springframework.test.web.servlet.TestDispatcherServlet -- Completed initialization in 0 ms
+2027-01-01T14:45:09.1436483Z 14:45:09.142 [main] INFO org.springframework.mock.web.MockServletContext -- Initializing Spring TestDispatcherServlet ''
+2027-01-01T14:45:09.1457331Z 14:45:09.142 [main] INFO org.springframework.test.web.servlet.TestDispatcherServlet -- Initializing Servlet ''
+2027-01-01T14:45:09.1484642Z 14:45:09.142 [main] INFO org.springframework.test.web.servlet.TestDispatcherServlet -- Completed initialization in 0 ms
+2027-01-01T14:45:09.1671459Z 14:45:09.164 [main] INFO org.springframework.mock.web.MockServletContext -- Initializing Spring TestDispatcherServlet ''
+2027-01-01T14:45:09.1672675Z 14:45:09.164 [main] INFO org.springframework.test.web.servlet.TestDispatcherServlet -- Initializing Servlet ''
+2027-01-01T14:45:09.1676297Z 14:45:09.164 [main] INFO org.springframework.test.web.servlet.TestDispatcherServlet -- Completed initialization in 0 ms
+2027-01-01T14:45:09.1862501Z [INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.058 s -- in ai.nexora.controller.EvaluationAndDebateControllerTest
+2027-01-01T14:45:09.1863642Z [INFO] Running ai.nexora.migration.FlywayMigrationTest
+2027-01-01T14:45:09.3556413Z 14:45:09.200 [main] INFO org.testcontainers.images.PullPolicy -- Image pull policy will be performed by: DefaultPullPolicy()
+2027-01-01T14:45:09.3558498Z 14:45:09.202 [main] INFO org.testcontainers.utility.ImageNameSubstitutor -- Image name substitution will be performed by: DefaultImageNameSubstitutor (composite of 'ConfigurationFileImageNameSubstitutor' and 'PrefixingImageNameSubstitutor')
+2027-01-01T14:45:09.3559906Z 14:45:09.206 [main] INFO org.testcontainers.DockerClientFactory -- Testcontainers version: 1.21.4
+2027-01-01T14:45:09.5564765Z 14:45:09.507 [main] INFO org.testcontainers.dockerclient.DockerClientProviderStrategy -- Found Docker environment with local Unix socket (unix:///var/run/docker.sock)
+2027-01-01T14:45:09.5565685Z 14:45:09.513 [main] INFO org.testcontainers.DockerClientFactory -- Docker host IP address is localhost
+2027-01-01T14:45:09.5566257Z 14:45:09.524 [main] INFO org.testcontainers.DockerClientFactory -- Connected to docker: 
+2027-01-01T14:45:09.5566656Z   Server Version: 29.4.2
+2027-01-01T14:45:09.5566886Z   API Version: 1.54
+2027-01-01T14:45:09.5567117Z   Operating System: Ubuntu 26.04.1 LTS
+2027-01-01T14:45:09.5567368Z   Total Memory: 15983 MB
+2027-01-01T14:45:09.6566172Z 14:45:09.591 [main] INFO tc.testcontainers/ryuk:0.12.0 -- Pulling docker image: testcontainers/ryuk:0.12.0. Please be patient; this may take some time but only needs to be done once.
+2027-01-01T14:45:10.1574259Z 14:45:10.153 [docker-java-stream--1900126211] INFO tc.testcontainers/ryuk:0.12.0 -- Starting to pull image
+2027-01-01T14:45:10.2575595Z 14:45:10.164 [docker-java-stream--1900126211] INFO tc.testcontainers/ryuk:0.12.0 -- Pulling image layers:  0 pending,  0 downloaded,  0 extracted, (0 bytes/0 bytes)
+2027-01-01T14:45:10.6584761Z 14:45:10.613 [docker-java-stream--1900126211] INFO tc.testcontainers/ryuk:0.12.0 -- Pulling image layers:  2 pending,  1 downloaded,  0 extracted, (3 MB/? MB)
+2027-01-01T14:45:10.6586052Z 14:45:10.613 [docker-java-stream--1900126211] INFO tc.testcontainers/ryuk:0.12.0 -- Pulling image layers:  1 pending,  2 downloaded,  0 extracted, (3 MB/? MB)
+2027-01-01T14:45:10.6587320Z 14:45:10.614 [docker-java-stream--1900126211] INFO tc.testcontainers/ryuk:0.12.0 -- Pulling image layers:  0 pending,  3 downloaded,  0 extracted, (3 MB/3 MB)
+2027-01-01T14:45:10.6588547Z 14:45:10.616 [docker-java-stream--1900126211] INFO tc.testcontainers/ryuk:0.12.0 -- Pulling image layers:  0 pending,  3 downloaded,  1 extracted, (3 MB/3 MB)
+2027-01-01T14:45:10.6590145Z 14:45:10.650 [docker-java-stream--1900126211] INFO tc.testcontainers/ryuk:0.12.0 -- Pulling image layers:  0 pending,  3 downloaded,  2 extracted, (3 MB/3 MB)
+2027-01-01T14:45:10.6591202Z 14:45:10.651 [docker-java-stream--1900126211] INFO tc.testcontainers/ryuk:0.12.0 -- Pulling image layers:  0 pending,  3 downloaded,  3 extracted, (3 MB/3 MB)
+2027-01-01T14:45:10.6591949Z 14:45:10.652 [main] INFO tc.testcontainers/ryuk:0.12.0 -- Image testcontainers/ryuk:0.12.0 pull took PT1.060469946S
+2027-01-01T14:45:10.7583950Z 14:45:10.688 [main] INFO tc.testcontainers/ryuk:0.12.0 -- Creating container for image: testcontainers/ryuk:0.12.0
+2027-01-01T14:45:13.3615758Z 14:45:13.289 [main] INFO tc.testcontainers/ryuk:0.12.0 -- Container testcontainers/ryuk:0.12.0 is starting: c31b243b6074164139822b379429adfca6feb3590c1d172262f081d3632d8f3b
+2027-01-01T14:45:13.6619589Z 14:45:13.499 [main] INFO tc.testcontainers/ryuk:0.12.0 -- Container testcontainers/ryuk:0.12.0 started in PT2.811418322S
+2027-01-01T14:45:13.6620143Z 14:45:13.503 [main] INFO org.testcontainers.utility.RyukResourceReaper -- Ryuk started - will monitor and terminate Testcontainers containers on JVM exit
+2027-01-01T14:45:13.6620564Z 14:45:13.503 [main] INFO org.testcontainers.DockerClientFactory -- Checking the system...
+2027-01-01T14:45:13.6621229Z 14:45:13.503 [main] INFO org.testcontainers.DockerClientFactory -- ✔︎ Docker server version should be at least 1.6.0
+2027-01-01T14:45:13.6621676Z 14:45:13.506 [main] INFO tc.mysql:8.4 -- Pulling docker image: mysql:8.4. Please be patient; this may take some time but only needs to be done once.
+2027-01-01T14:45:14.0625064Z 14:45:14.002 [docker-java-stream--898200810] INFO tc.mysql:8.4 -- Starting to pull image
+2027-01-01T14:45:14.0625554Z 14:45:14.003 [docker-java-stream--898200810] INFO tc.mysql:8.4 -- Pulling image layers:  0 pending,  0 downloaded,  0 extracted, (0 bytes/0 bytes)
+2027-01-01T14:45:14.4634834Z 14:45:14.411 [docker-java-stream--898200810] INFO tc.mysql:8.4 -- Pulling image layers:  9 pending,  1 downloaded,  0 extracted, (3 MB/? MB)
+2027-01-01T14:45:14.4635699Z 14:45:14.413 [docker-java-stream--898200810] INFO tc.mysql:8.4 -- Pulling image layers:  8 pending,  2 downloaded,  0 extracted, (7 MB/? MB)
+2027-01-01T14:45:14.4636426Z 14:45:14.414 [docker-java-stream--898200810] INFO tc.mysql:8.4 -- Pulling image layers:  7 pending,  3 downloaded,  0 extracted, (7 MB/? MB)
+2027-01-01T14:45:14.4637228Z 14:45:14.417 [docker-java-stream--898200810] INFO tc.mysql:8.4 -- Pulling image layers:  6 pending,  4 downloaded,  0 extracted, (9 MB/? MB)
+2027-01-01T14:45:14.4637857Z 14:45:14.417 [docker-java-stream--898200810] INFO tc.mysql:8.4 -- Pulling image layers:  5 pending,  5 downloaded,  0 extracted, (9 MB/? MB)
+2027-01-01T14:45:14.4638545Z 14:45:14.418 [docker-java-stream--898200810] INFO tc.mysql:8.4 -- Pulling image layers:  4 pending,  6 downloaded,  0 extracted, (10 MB/? MB)
+2027-01-01T14:45:14.4639337Z 14:45:14.418 [docker-java-stream--898200810] INFO tc.mysql:8.4 -- Pulling image layers:  3 pending,  7 downloaded,  0 extracted, (10 MB/? MB)
+2027-01-01T14:45:14.5635030Z 14:45:14.513 [docker-java-stream--898200810] INFO tc.mysql:8.4 -- Pulling image layers:  3 pending,  8 downloaded,  0 extracted, (51 MB/? MB)
+2027-01-01T14:45:15.5644903Z 14:45:15.511 [docker-java-stream--898200810] INFO tc.mysql:8.4 -- Pulling image layers:  3 pending,  9 downloaded,  0 extracted, (231 MB/? MB)
+2027-01-01T14:45:15.6646250Z 14:45:15.611 [docker-java-stream--898200810] INFO tc.mysql:8.4 -- Pulling image layers:  2 pending, 10 downloaded,  0 extracted, (231 MB/? MB)
+2027-01-01T14:45:15.8649319Z 14:45:15.810 [docker-java-stream--898200810] INFO tc.mysql:8.4 -- Pulling image layers:  1 pending, 11 downloaded,  0 extracted, (231 MB/? MB)
+2027-01-01T14:45:15.8650177Z 14:45:15.811 [docker-java-stream--898200810] INFO tc.mysql:8.4 -- Pulling image layers:  0 pending, 12 downloaded,  0 extracted, (231 MB/234 MB)
+2027-01-01T14:45:16.5657679Z 14:45:16.516 [docker-java-stream--898200810] INFO tc.mysql:8.4 -- Pulling image layers:  0 pending, 12 downloaded,  1 extracted, (231 MB/234 MB)
+2027-01-01T14:45:16.5659098Z 14:45:16.516 [docker-java-stream--898200810] INFO tc.mysql:8.4 -- Pulling image layers:  0 pending, 12 downloaded,  2 extracted, (231 MB/234 MB)
+2027-01-01T14:45:16.5659998Z 14:45:16.517 [docker-java-stream--898200810] INFO tc.mysql:8.4 -- Pulling image layers:  0 pending, 12 downloaded,  3 extracted, (231 MB/234 MB)
+2027-01-01T14:45:16.6659115Z 14:45:16.613 [docker-java-stream--898200810] INFO tc.mysql:8.4 -- Pulling image layers:  0 pending, 12 downloaded,  4 extracted, (231 MB/234 MB)
+2027-01-01T14:45:16.6660143Z 14:45:16.615 [docker-java-stream--898200810] INFO tc.mysql:8.4 -- Pulling image layers:  0 pending, 12 downloaded,  5 extracted, (231 MB/234 MB)
+2027-01-01T14:45:16.6661468Z 14:45:16.616 [docker-java-stream--898200810] INFO tc.mysql:8.4 -- Pulling image layers:  0 pending, 12 downloaded,  6 extracted, (231 MB/234 MB)
+2027-01-01T14:45:17.0672514Z 14:45:17.014 [docker-java-stream--898200810] INFO tc.mysql:8.4 -- Pulling image layers:  0 pending, 12 downloaded,  7 extracted, (231 MB/234 MB)
+2027-01-01T14:45:17.0673094Z 14:45:17.016 [docker-java-stream--898200810] INFO tc.mysql:8.4 -- Pulling image layers:  0 pending, 12 downloaded,  8 extracted, (231 MB/234 MB)
+2027-01-01T14:45:19.8703998Z 14:45:19.781 [docker-java-stream--898200810] INFO tc.mysql:8.4 -- Pulling image layers:  0 pending, 12 downloaded,  9 extracted, (231 MB/234 MB)
+2027-01-01T14:45:19.8705059Z 14:45:19.782 [docker-java-stream--898200810] INFO tc.mysql:8.4 -- Pulling image layers:  0 pending, 12 downloaded, 10 extracted, (231 MB/234 MB)
+2027-01-01T14:45:19.8705668Z 14:45:19.782 [docker-java-stream--898200810] INFO tc.mysql:8.4 -- Pull complete. 12 layers, pulled in 5s (downloaded 231 MB at 46 MB/s)
+2027-01-01T14:45:19.8706249Z 14:45:19.782 [main] INFO tc.mysql:8.4 -- Image mysql:8.4 pull took PT6.276309464S
+2027-01-01T14:45:19.8706545Z 14:45:19.798 [main] INFO tc.mysql:8.4 -- Creating container for image: mysql:8.4
+2027-01-01T14:45:24.5752097Z 14:45:24.498 [main] INFO tc.mysql:8.4 -- Container mysql:8.4 is starting: 6de2846e2482d18b4f10ad2ce33604a3f0d04aee5ed043b4d1817fc305bb6bd6
+2027-01-01T14:45:24.6752746Z 14:45:24.609 [main] INFO tc.mysql:8.4 -- Waiting for database connection to become available at jdbc:mysql://localhost:32769/nexora_ai using query 'SELECT 1'
+2027-01-01T14:45:31.6355846Z 14:45:31.633 [main] INFO tc.mysql:8.4 -- Container mysql:8.4 started in PT11.83463971S
+2027-01-01T14:45:31.6358583Z 14:45:31.633 [main] INFO tc.mysql:8.4 -- Container is started (JDBC URL: jdbc:mysql://localhost:32769/nexora_ai)
+2027-01-01T14:45:31.8857630Z 14:45:31.876 [main] INFO org.flywaydb.core.FlywayExecutor -- Database: jdbc:mysql://localhost:32769/nexora_ai (MySQL 8.4)
+2027-01-01T14:45:31.9843152Z 14:45:31.896 [main] WARN org.flywaydb.core.internal.database.base.Database -- Flyway upgrade recommended: MySQL 8.4 is newer than this version of Flyway and support has not been tested. The latest supported version of MySQL is 8.1.
+2027-01-01T14:45:31.9844557Z 14:45:31.913 [main] INFO org.flywaydb.core.internal.schemahistory.JdbcTableSchemaHistory -- Schema history table `nexora_ai`.`flyway_schema_history` does not exist yet
+2027-01-01T14:45:31.9845422Z 14:45:31.915 [main] INFO org.flywaydb.core.internal.command.DbValidate -- Successfully validated 7 migrations (execution time 00:00.012s)
+2027-01-01T14:45:31.9846277Z 14:45:31.932 [main] INFO org.flywaydb.core.internal.schemahistory.JdbcTableSchemaHistory -- Creating Schema History table `nexora_ai`.`flyway_schema_history` ...
+2027-01-01T14:45:31.9847101Z 14:45:31.963 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Current version of schema `nexora_ai`: << Empty Schema >>
+2027-01-01T14:45:31.9847828Z 14:45:31.982 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema `nexora_ai` to version "1 - init schema"
+2027-01-01T14:45:32.1834584Z 14:45:32.164 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema `nexora_ai` to version "2 - seed roles and providers"
+2027-01-01T14:45:32.2836241Z 14:45:32.230 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema `nexora_ai` to version "3 - update free tier models"
+2027-01-01T14:45:32.2837690Z 14:45:32.233 [main] WARN org.flywaydb.core.internal.sqlscript.DefaultSqlScriptExecutor -- DB: 'VALUES function' is deprecated and will be removed in a future release. Please use an alias (INSERT INTO ... VALUES (...) AS alias) and replace VALUES(col) in the ON DUPLICATE KEY UPDATE clause with alias.col instead (SQL State: HY000 - Error Code: 1287)
+2027-01-01T14:45:32.2840081Z 14:45:32.236 [main] WARN org.flywaydb.core.internal.sqlscript.DefaultSqlScriptExecutor -- DB: 'VALUES function' is deprecated and will be removed in a future release. Please use an alias (INSERT INTO ... VALUES (...) AS alias) and replace VALUES(col) in the ON DUPLICATE KEY UPDATE clause with alias.col instead (SQL State: HY000 - Error Code: 1287)
+2027-01-01T14:45:32.2841509Z 14:45:32.252 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema `nexora_ai` to version "4 - firebase auth and hardening"
+2027-01-01T14:45:32.3838164Z 14:45:32.360 [main] WARN org.flywaydb.core.internal.sqlscript.DefaultSqlScriptExecutor -- DB: 'VALUES function' is deprecated and will be removed in a future release. Please use an alias (INSERT INTO ... VALUES (...) AS alias) and replace VALUES(col) in the ON DUPLICATE KEY UPDATE clause with alias.col instead (SQL State: HY000 - Error Code: 1287)
+2027-01-01T14:45:32.3840182Z 14:45:32.361 [main] WARN org.flywaydb.core.internal.sqlscript.DefaultSqlScriptExecutor -- DB: 'VALUES function' is deprecated and will be removed in a future release. Please use an alias (INSERT INTO ... VALUES (...) AS alias) and replace VALUES(col) in the ON DUPLICATE KEY UPDATE clause with alias.col instead (SQL State: HY000 - Error Code: 1287)
+2027-01-01T14:45:32.3841151Z 14:45:32.374 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema `nexora_ai` to version "5 - deletion lifecycle and crypto versioning"
+2027-01-01T14:45:32.4838697Z 14:45:32.436 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema `nexora_ai` to version "6 - expand response and usage statuses"
+2027-01-01T14:45:32.5839921Z 14:45:32.521 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema `nexora_ai` to version "7 - multi agent orchestration"
+2027-01-01T14:45:32.6635036Z 14:45:32.605 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Successfully applied 7 migrations to schema `nexora_ai`, now at version v7 (execution time 00:00.490s)
+2027-01-01T14:45:32.8629985Z [INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 23.67 s -- in ai.nexora.migration.FlywayMigrationTest
+2027-01-01T14:45:32.8631174Z [INFO] Running ai.nexora.repository.UserMonthlyTokenUsageMySqlTest
+2027-01-01T14:45:32.9850501Z 14:45:32.859 [main] INFO tc.mysql:8.4 -- Creating container for image: mysql:8.4
+2027-01-01T14:45:32.9850923Z 14:45:32.896 [main] INFO tc.mysql:8.4 -- Container mysql:8.4 is starting: 72703b86eb463f3a717baa67040889298a94f52147f10cd8a3d1efd01b03ee03
+2027-01-01T14:45:33.0849984Z 14:45:33.018 [main] INFO tc.mysql:8.4 -- Waiting for database connection to become available at jdbc:mysql://localhost:32770/nexora_ai using query 'SELECT 1'
+2027-01-01T14:45:40.6934416Z 14:45:40.599 [main] INFO tc.mysql:8.4 -- Container mysql:8.4 started in PT7.740765472S
+2027-01-01T14:45:40.6946656Z 14:45:40.600 [main] INFO tc.mysql:8.4 -- Container is started (JDBC URL: jdbc:mysql://localhost:32770/nexora_ai)
+2027-01-01T14:45:40.6948351Z 14:45:40.623 [main] INFO org.springframework.test.context.support.AnnotationConfigContextLoaderUtils -- Could not detect default configuration classes for test class [ai.nexora.repository.UserMonthlyTokenUsageMySqlTest]: UserMonthlyTokenUsageMySqlTest does not declare any static, non-private, non-final, nested classes annotated with @Configuration.
+2027-01-01T14:45:40.7947158Z 14:45:40.693 [main] INFO org.springframework.boot.test.context.SpringBootTestContextBootstrapper -- Found @SpringBootConfiguration ai.nexora.NexoraApplication for test class ai.nexora.repository.UserMonthlyTokenUsageMySqlTest
+2027-01-01T14:45:40.8954018Z 
+2027-01-01T14:45:40.8968017Z   .   ____          _            __ _ _
+2027-01-01T14:45:40.8994809Z  /\\ / ___'_ __ _ _(_)_ __  __ _ \ \ \ \
+2027-01-01T14:45:40.8995165Z ( ( )\___ | '_ | '_| | '_ \/ _` | \ \ \ \
+2027-01-01T14:45:40.8995482Z  \\/  ___)| |_)| | | | | || (_| |  ) ) ) )
+2027-01-01T14:45:40.8995877Z   '  |____| .__|_| |_|_| |_\__, | / / / /
+2027-01-01T14:45:40.8996166Z  =========|_|==============|___/=/_/_/_/
+2027-01-01T14:45:40.8996377Z 
+2027-01-01T14:45:40.9003224Z  :: Spring Boot ::                (v3.3.5)
+2027-01-01T14:45:40.9005324Z 
+2027-01-01T14:45:40.9956227Z 2027-01-01T14:45:40.908Z INFO  [none] a.n.r.UserMonthlyTokenUsageMySqlTest - Starting UserMonthlyTokenUsageMySqlTest using Java 21.0.13.1 with PID 2242 (started by runner in /home/runner/work/NEXORA-AI/NEXORA-AI/nexora-backend)
+2027-01-01T14:45:40.9974313Z 2027-01-01T14:45:40.909Z INFO  [none] a.n.r.UserMonthlyTokenUsageMySqlTest - No active profile set, falling back to 1 default profile: "default"
+2027-01-01T14:45:41.1967947Z 2027-01-01T14:45:41.106Z INFO  [none] o.s.d.r.c.RepositoryConfigurationDelegate - Bootstrapping Spring Data JPA repositories in DEFAULT mode.
+2027-01-01T14:45:41.1969812Z 2027-01-01T14:45:41.158Z INFO  [none] o.s.d.r.c.RepositoryConfigurationDelegate - Finished Spring Data repository scanning in 47 ms. Found 22 JPA repository interfaces.
+2027-01-01T14:45:41.4970919Z 2027-01-01T14:45:41.421Z INFO  [none] com.zaxxer.hikari.HikariDataSource - HikariPool-1 - Starting...
+2027-01-01T14:45:41.4971684Z 2027-01-01T14:45:41.442Z INFO  [none] com.zaxxer.hikari.pool.HikariPool - HikariPool-1 - Added connection com.mysql.cj.jdbc.ConnectionImpl@16bc97b9
+2027-01-01T14:45:41.4972244Z 2027-01-01T14:45:41.443Z INFO  [none] com.zaxxer.hikari.HikariDataSource - HikariPool-1 - Start completed.
+2027-01-01T14:45:41.4972691Z 2027-01-01T14:45:41.464Z INFO  [none] org.flywaydb.core.FlywayExecutor - Database: jdbc:mysql://localhost:32770/nexora_ai (MySQL 8.4)
+2027-01-01T14:45:41.4973312Z 2027-01-01T14:45:41.467Z WARN  [none] o.f.c.i.database.base.Database - Flyway upgrade recommended: MySQL 8.4 is newer than this version of Flyway and support has not been tested. The latest supported version of MySQL is 8.1.
+2027-01-01T14:45:41.4974156Z 2027-01-01T14:45:41.476Z INFO  [none] o.f.c.i.s.JdbcTableSchemaHistory - Schema history table `nexora_ai`.`flyway_schema_history` does not exist yet
+2027-01-01T14:45:41.4974653Z 2027-01-01T14:45:41.477Z INFO  [none] o.f.core.internal.command.DbValidate - Successfully validated 7 migrations (execution time 00:00.005s)
+2027-01-01T14:45:41.4975251Z 2027-01-01T14:45:41.490Z INFO  [none] o.f.c.i.s.JdbcTableSchemaHistory - Creating Schema History table `nexora_ai`.`flyway_schema_history` ...
+2027-01-01T14:45:41.5977712Z 2027-01-01T14:45:41.519Z INFO  [none] o.f.core.internal.command.DbMigrate - Current version of schema `nexora_ai`: << Empty Schema >>
+2027-01-01T14:45:41.5981429Z 2027-01-01T14:45:41.526Z INFO  [none] o.f.core.internal.command.DbMigrate - Migrating schema `nexora_ai` to version "1 - init schema"
+2027-01-01T14:45:41.7974875Z 2027-01-01T14:45:41.730Z INFO  [none] o.f.core.internal.command.DbMigrate - Migrating schema `nexora_ai` to version "2 - seed roles and providers"
+2027-01-01T14:45:41.7975713Z 2027-01-01T14:45:41.747Z INFO  [none] o.f.core.internal.command.DbMigrate - Migrating schema `nexora_ai` to version "3 - update free tier models"
+2027-01-01T14:45:41.8005088Z 2027-01-01T14:45:41.748Z WARN  [none] o.f.c.i.s.DefaultSqlScriptExecutor - DB: 'VALUES function' is deprecated and will be removed in a future release. Please use an alias (INSERT INTO ... VALUES (...) AS alias) and replace VALUES(col) in the ON DUPLICATE KEY UPDATE clause with alias.col instead (SQL State: HY000 - Error Code: 1287)
+2027-01-01T14:45:41.8006971Z 2027-01-01T14:45:41.751Z WARN  [none] o.f.c.i.s.DefaultSqlScriptExecutor - DB: 'VALUES function' is deprecated and will be removed in a future release. Please use an alias (INSERT INTO ... VALUES (...) AS alias) and replace VALUES(col) in the ON DUPLICATE KEY UPDATE clause with alias.col instead (SQL State: HY000 - Error Code: 1287)
+2027-01-01T14:45:41.8008665Z 2027-01-01T14:45:41.763Z INFO  [none] o.f.core.internal.command.DbMigrate - Migrating schema `nexora_ai` to version "4 - firebase auth and hardening"
+2027-01-01T14:45:41.8976272Z 2027-01-01T14:45:41.865Z WARN  [none] o.f.c.i.s.DefaultSqlScriptExecutor - DB: 'VALUES function' is deprecated and will be removed in a future release. Please use an alias (INSERT INTO ... VALUES (...) AS alias) and replace VALUES(col) in the ON DUPLICATE KEY UPDATE clause with alias.col instead (SQL State: HY000 - Error Code: 1287)
+2027-01-01T14:45:41.8978575Z 2027-01-01T14:45:41.866Z WARN  [none] o.f.c.i.s.DefaultSqlScriptExecutor - DB: 'VALUES function' is deprecated and will be removed in a future release. Please use an alias (INSERT INTO ... VALUES (...) AS alias) and replace VALUES(col) in the ON DUPLICATE KEY UPDATE clause with alias.col instead (SQL State: HY000 - Error Code: 1287)
+2027-01-01T14:45:41.8979591Z 2027-01-01T14:45:41.877Z INFO  [none] o.f.core.internal.command.DbMigrate - Migrating schema `nexora_ai` to version "5 - deletion lifecycle and crypto versioning"
+2027-01-01T14:45:42.0006791Z 2027-01-01T14:45:41.940Z INFO  [none] o.f.core.internal.command.DbMigrate - Migrating schema `nexora_ai` to version "6 - expand response and usage statuses"
+2027-01-01T14:45:42.0008279Z 2027-01-01T14:45:41.995Z INFO  [none] o.f.core.internal.command.DbMigrate - Migrating schema `nexora_ai` to version "7 - multi agent orchestration"
+2027-01-01T14:45:42.0985611Z 2027-01-01T14:45:42.080Z INFO  [none] o.f.core.internal.command.DbMigrate - Successfully applied 7 migrations to schema `nexora_ai`, now at version v7 (execution time 00:00.480s)
+2027-01-01T14:45:42.1981932Z 2027-01-01T14:45:42.135Z INFO  [none] o.h.jpa.internal.util.LogHelper - HHH000204: Processing PersistenceUnitInfo [name: default]
+2027-01-01T14:45:42.1982460Z 2027-01-01T14:45:42.165Z INFO  [none] org.hibernate.Version - HHH000412: Hibernate ORM core version 6.5.3.Final
+2027-01-01T14:45:42.1982835Z 2027-01-01T14:45:42.181Z INFO  [none] o.h.c.i.RegionFactoryInitiator - HHH000026: Second-level cache disabled
+2027-01-01T14:45:42.2982914Z 2027-01-01T14:45:42.238Z INFO  [none] o.s.o.j.p.SpringPersistenceUnitInfo - No LoadTimeWeaver setup: ignoring JPA class transformer
+2027-01-01T14:45:43.1029675Z 2027-01-01T14:45:43.005Z INFO  [none] o.h.e.t.j.p.i.JtaPlatformInitiator - HHH000489: No JTA platform available (set 'hibernate.transaction.jta.platform' to enable JTA platform integration)
+2027-01-01T14:45:43.1035076Z 2027-01-01T14:45:43.038Z INFO  [none] o.s.o.j.LocalContainerEntityManagerFactoryBean - Initialized JPA EntityManagerFactory for persistence unit 'default'
+2027-01-01T14:45:43.4037324Z 2027-01-01T14:45:43.358Z INFO  [none] o.s.d.j.r.query.QueryEnhancerFactory - Hibernate is in classpath; If applicable, HQL parser will be used.
+2027-01-01T14:45:44.2486145Z 2027-01-01T14:45:44.234Z INFO  [none] a.n.r.UserMonthlyTokenUsageMySqlTest - Started UserMonthlyTokenUsageMySqlTest in 3.513 seconds (process running for 38.577)
+2027-01-01T14:45:44.3052568Z Hibernate: insert into users (account_status,auth_provider,created_at,deleted_at,deletion_attempts,deletion_error,deletion_requested_at,deletion_status,email,email_verified,firebase_uid,full_name,last_login_at,password_hash,photo_url,preferred_theme,reset_expires_at,reset_token_hash,updated_at,id) values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+2027-01-01T14:45:44.4052440Z Hibernate: select umtu1_0.user_id,umtu1_0.`year_month`,umtu1_0.input_tokens,umtu1_0.known_cost_usd,umtu1_0.output_tokens,umtu1_0.updated_at from user_monthly_token_usage umtu1_0 where (umtu1_0.user_id,umtu1_0.`year_month`) in ((?,?))
+2027-01-01T14:45:44.4053653Z Hibernate: insert into user_monthly_token_usage (input_tokens,known_cost_usd,output_tokens,updated_at,user_id,`year_month`) values (?,?,?,?,?,?)
+2027-01-01T14:45:44.4055069Z Hibernate: update user_monthly_token_usage umtu1_0 set input_tokens=(umtu1_0.input_tokens+?),output_tokens=(umtu1_0.output_tokens+?),updated_at=? where umtu1_0.user_id=? and umtu1_0.`year_month`=?
+2027-01-01T14:45:44.4056180Z Hibernate: select umtu1_0.user_id,umtu1_0.`year_month`,umtu1_0.input_tokens,umtu1_0.known_cost_usd,umtu1_0.output_tokens,umtu1_0.updated_at from user_monthly_token_usage umtu1_0 where umtu1_0.user_id=? and umtu1_0.`year_month`=?
+2027-01-01T14:45:44.4057526Z Hibernate: update user_monthly_token_usage umtu1_0 set input_tokens=(umtu1_0.input_tokens+?),output_tokens=(umtu1_0.output_tokens+?),known_cost_usd=case when umtu1_0.known_cost_usd is null then ? else (umtu1_0.known_cost_usd+?) end,updated_at=? where umtu1_0.user_id=? and umtu1_0.`year_month`=?
+2027-01-01T14:45:44.4058912Z Hibernate: select umtu1_0.user_id,umtu1_0.`year_month`,umtu1_0.input_tokens,umtu1_0.known_cost_usd,umtu1_0.output_tokens,umtu1_0.updated_at from user_monthly_token_usage umtu1_0 where umtu1_0.user_id=? and umtu1_0.`year_month`=?
+2027-01-01T14:45:44.4157989Z Hibernate: update user_monthly_token_usage umtu1_0 set input_tokens=(umtu1_0.input_tokens+?),output_tokens=(umtu1_0.output_tokens+?),known_cost_usd=case when umtu1_0.known_cost_usd is null then ? else (umtu1_0.known_cost_usd+?) end,updated_at=? where umtu1_0.user_id=? and umtu1_0.`year_month`=?
+2027-01-01T14:45:44.4159514Z Hibernate: select umtu1_0.user_id,umtu1_0.`year_month`,umtu1_0.input_tokens,umtu1_0.known_cost_usd,umtu1_0.output_tokens,umtu1_0.updated_at from user_monthly_token_usage umtu1_0 where umtu1_0.user_id=? and umtu1_0.`year_month`=?
+2027-01-01T14:45:44.5995242Z [INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 11.73 s -- in ai.nexora.repository.UserMonthlyTokenUsageMySqlTest
+2027-01-01T14:45:44.6014267Z [INFO] Running ai.nexora.security.FirebaseAuthenticationFilterTest
+2027-01-01T14:45:44.7225190Z [INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.120 s -- in ai.nexora.security.FirebaseAuthenticationFilterTest
+2027-01-01T14:45:44.7254507Z [INFO] Running ai.nexora.security.AesEncryptionRotationTest
+2027-01-01T14:45:44.7275207Z 2027-01-01T14:45:44.717Z INFO  [none] a.n.security.AesEncryptionService - ENCRYPTION_MASTER_KEY is not set; per-user credential encryption is disabled until configured.
+2027-01-01T14:45:44.7276449Z [INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.004 s -- in ai.nexora.security.AesEncryptionRotationTest
+2027-01-01T14:45:44.7277392Z [INFO] Running ai.nexora.security.UrlSafetyValidatorTest
+2027-01-01T14:45:44.7615135Z [INFO] Tests run: 17, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.029 s -- in ai.nexora.security.UrlSafetyValidatorTest
+2027-01-01T14:45:44.7616412Z [INFO] Running ai.nexora.security.AesEncryptionServiceTest
+2027-01-01T14:45:44.8094778Z [INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.048 s -- in ai.nexora.security.AesEncryptionServiceTest
+2027-01-01T14:45:44.8154163Z [INFO] Running ai.nexora.security.UserRateLimitFilterTest
+2027-01-01T14:45:44.8165187Z [INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.005 s -- in ai.nexora.security.UserRateLimitFilterTest
+2027-01-01T14:45:44.8174515Z [INFO] Running ai.nexora.ai.multiagent.MultiAgentCoordinatorTest
+2027-01-01T14:45:44.9076340Z [INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.094 s -- in ai.nexora.ai.multiagent.MultiAgentCoordinatorTest
+2027-01-01T14:45:44.9077059Z [INFO] Running ai.nexora.ai.multiagent.MultiAgentPersistenceAndIsolationTest
+2027-01-01T14:45:45.0576221Z 2027-01-01T14:45:44.900Z INFO  [none] o.s.t.c.s.AnnotationConfigContextLoaderUtils - Could not detect default configuration classes for test class [ai.nexora.ai.multiagent.MultiAgentPersistenceAndIsolationTest]: MultiAgentPersistenceAndIsolationTest does not declare any static, non-private, non-final, nested classes annotated with @Configuration.
+2027-01-01T14:45:45.0584821Z 2027-01-01T14:45:44.923Z INFO  [none] o.s.b.t.c.SpringBootTestContextBootstrapper - Found @SpringBootConfiguration ai.nexora.NexoraApplication for test class ai.nexora.ai.multiagent.MultiAgentPersistenceAndIsolationTest
+2027-01-01T14:45:45.0603731Z 
+2027-01-01T14:45:45.0614086Z   .   ____          _            __ _ _
+2027-01-01T14:45:45.0614584Z  /\\ / ___'_ __ _ _(_)_ __  __ _ \ \ \ \
+2027-01-01T14:45:45.0614938Z ( ( )\___ | '_ | '_| | '_ \/ _` | \ \ \ \
+2027-01-01T14:45:45.0615293Z  \\/  ___)| |_)| | | | | || (_| |  ) ) ) )
+2027-01-01T14:45:45.0615639Z   '  |____| .__|_| |_|_| |_\__, | / / / /
+2027-01-01T14:45:45.0615975Z  =========|_|==============|___/=/_/_/_/
+2027-01-01T14:45:45.0616260Z 
+2027-01-01T14:45:45.0616583Z  :: Spring Boot ::                (v3.3.5)
+2027-01-01T14:45:45.0616861Z 
+2027-01-01T14:45:45.0618231Z 2027-01-01T14:45:44.950Z INFO  [none] a.n.a.m.MultiAgentPersistenceAndIsolationTest - Starting MultiAgentPersistenceAndIsolationTest using Java 21.0.13.1 with PID 2242 (started by runner in /home/runner/work/NEXORA-AI/NEXORA-AI/nexora-backend)
+2027-01-01T14:45:45.0619702Z 2027-01-01T14:45:44.950Z INFO  [none] a.n.a.m.MultiAgentPersistenceAndIsolationTest - No active profile set, falling back to 1 default profile: "default"
+2027-01-01T14:45:45.0620814Z 2027-01-01T14:45:45.025Z INFO  [none] o.s.d.r.c.RepositoryConfigurationDelegate - Bootstrapping Spring Data JPA repositories in DEFAULT mode.
+2027-01-01T14:45:45.1559775Z 2027-01-01T14:45:45.057Z INFO  [none] o.s.d.r.c.RepositoryConfigurationDelegate - Finished Spring Data repository scanning in 31 ms. Found 22 JPA repository interfaces.
+2027-01-01T14:45:45.1561191Z 2027-01-01T14:45:45.075Z INFO  [none] o.s.b.t.a.j.TestDatabaseAutoConfiguration$EmbeddedDataSourceBeanFactoryPostProcessor - Replacing 'dataSource' DataSource bean with embedded version
+2027-01-01T14:45:45.1562649Z 2027-01-01T14:45:45.099Z INFO  [none] o.s.j.d.e.EmbeddedDatabaseFactory - Starting embedded database: url='jdbc:h2:mem:731f4d4b-2d47-4cd9-9cfc-e8a2c2f1b31d;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=false', username='sa'
+2027-01-01T14:45:45.2564979Z 2027-01-01T14:45:45.238Z INFO  [none] o.h.jpa.internal.util.LogHelper - HHH000204: Processing PersistenceUnitInfo [name: default]
+2027-01-01T14:45:45.2565733Z 2027-01-01T14:45:45.239Z INFO  [none] o.h.c.i.RegionFactoryInitiator - HHH000026: Second-level cache disabled
+2027-01-01T14:45:45.2566362Z 2027-01-01T14:45:45.245Z INFO  [none] o.s.o.j.p.SpringPersistenceUnitInfo - No LoadTimeWeaver setup: ignoring JPA class transformer
+2027-01-01T14:45:45.5595701Z 2027-01-01T14:45:45.469Z INFO  [none] o.h.e.t.j.p.i.JtaPlatformInitiator - HHH000489: No JTA platform available (set 'hibernate.transaction.jta.platform' to enable JTA platform integration)
+2027-01-01T14:45:45.5597179Z Hibernate: drop table if exists agent_evidence_links cascade 
+2027-01-01T14:45:45.5597692Z Hibernate: drop table if exists agent_executions cascade 
+2027-01-01T14:45:45.5608399Z Hibernate: drop table if exists ai_models cascade 
+2027-01-01T14:45:45.5608916Z Hibernate: drop table if exists ai_providers cascade 
+2027-01-01T14:45:45.5609372Z Hibernate: drop table if exists audit_logs cascade 
+2027-01-01T14:45:45.5609870Z Hibernate: drop table if exists blocked_identities cascade 
+2027-01-01T14:45:45.5610360Z Hibernate: drop table if exists conversations cascade 
+2027-01-01T14:45:45.5610825Z Hibernate: drop table if exists daily_user_quotas cascade 
+2027-01-01T14:45:45.5611277Z Hibernate: drop table if exists disagreements cascade 
+2027-01-01T14:45:45.5611736Z Hibernate: drop table if exists document_chunks cascade 
+2027-01-01T14:45:45.5612257Z Hibernate: drop table if exists messages cascade 
+2027-01-01T14:45:45.5612705Z Hibernate: drop table if exists model_responses cascade 
+2027-01-01T14:45:45.5613190Z Hibernate: drop table if exists multi_agent_sessions cascade 
+2027-01-01T14:45:45.5613791Z Hibernate: drop table if exists research_sources cascade 
+2027-01-01T14:45:45.5614285Z Hibernate: drop table if exists response_evaluations cascade 
+2027-01-01T14:45:45.5614734Z Hibernate: drop table if exists roles cascade 
+2027-01-01T14:45:45.5615167Z Hibernate: drop table if exists subscriptions cascade 
+2027-01-01T14:45:45.5616160Z Hibernate: drop table if exists uploaded_documents cascade 
+2027-01-01T14:45:45.5616653Z Hibernate: drop table if exists usage_logs cascade 
+2027-01-01T14:45:45.5617144Z Hibernate: drop table if exists user_monthly_token_usage cascade 
+2027-01-01T14:45:45.5617654Z Hibernate: drop table if exists user_provider_settings cascade 
+2027-01-01T14:45:45.5618108Z Hibernate: drop table if exists user_roles cascade 
+2027-01-01T14:45:45.5618525Z Hibernate: drop table if exists users cascade 
+2027-01-01T14:45:45.5620028Z Hibernate: create table agent_evidence_links (created_at timestamp(6) with time zone not null, citation_label varchar(32) not null, agent_execution_id char(36), id char(36) not null, session_id char(36) not null, source_id varchar(64) not null, source_type enum ('AGENT_EXECUTION','DOCUMENT_CHUNK','RESEARCH_SOURCE') not null, primary key (id))
+2027-01-01T14:45:45.5624009Z Hibernate: create table agent_executions (agent_slot tinyint not null, estimated_cost_usd numeric(10,6), fallback_used boolean not null, input_tokens integer, latency_ms integer, output_tokens integer, retry_count tinyint not null, round_number tinyint not null, stage_index tinyint not null, ttft_ms integer, completed_at timestamp(6) with time zone, started_at timestamp(6) with time zone, role_key varchar(32) not null, system_prompt_version varchar(32) not null, id char(36) not null, parent_execution_id char(36), session_id char(36) not null, error_code varchar(64), input_summary_hash char(64) not null, provider_id varchar(64) not null, model_id varchar(128) not null, error_message varchar(512), output_text LONGTEXT, structured_json JSON, cost_status enum ('ACTUAL','ESTIMATED','UNKNOWN') not null, status enum ('BUDGET_EXCEEDED','CANCELLED','ERROR','PARTIAL','RATE_LIMITED','SKIPPED','SUCCESS','TIMEOUT') not null, primary key (id))
+2027-01-01T14:45:45.5627850Z Hibernate: create table ai_models (context_window integer not null, input_cost_per_1m numeric(10,4), is_active boolean not null, is_judge_eligible boolean not null, output_cost_per_1m numeric(10,4), created_at timestamp(6) with time zone not null, id char(36) not null, provider_id char(36) not null, display_name varchar(120) not null, model_code varchar(120) not null, capability_tags JSON not null, primary key (id))
+2027-01-01T14:45:45.5630948Z Hibernate: create table ai_providers (is_enabled boolean not null, supports_streaming boolean not null, created_at timestamp(6) with time zone not null, updated_at timestamp(6) with time zone not null, id char(36) not null, provider_key varchar(40) not null unique, display_name varchar(80) not null, api_base_url varchar(255), health_status enum ('DEGRADED','HEALTHY','UNAVAILABLE','UNCONFIGURED') not null, primary key (id))
+2027-01-01T14:45:45.5633023Z Hibernate: create table audit_logs (created_at timestamp(6) with time zone not null, id bigint generated by default as identity, user_id char(36), action varchar(64) not null, ip_hash char(64), request_id varchar(64), details_json JSON, outcome enum ('DENIED','FAILURE','SUCCESS') not null, primary key (id))
+2027-01-01T14:45:45.5635287Z Hibernate: create table blocked_identities (attempts integer not null, created_at timestamp(6) with time zone not null, updated_at timestamp(6) with time zone not null, user_id char(36), firebase_uid varchar(128) not null, remote_delete_error varchar(255), reason enum ('DELETED','DISABLED','PENDING_DELETION') not null, remote_delete_status enum ('COMPLETED','FAILED','NOT_REQUIRED','PENDING') not null, primary key (firebase_uid))
+2027-01-01T14:45:45.5640540Z Hibernate: create table conversations (is_pinned boolean not null, created_at timestamp(6) with time zone not null, deleted_at timestamp(6) with time zone, updated_at timestamp(6) with time zone not null, id char(36) not null, user_id char(36) not null, folder_label varchar(60), title varchar(180) not null, mode enum ('ARENA','COMPARISON','DEBATE','DOCUMENT_QA','MULTI_AGENT') not null, primary key (id))
+2027-01-01T14:45:45.5642311Z Hibernate: create table daily_user_quotas (limit_count integer not null, used_count integer not null, updated_at timestamp(6) with time zone not null, day_key char(10) not null, user_id char(36) not null, primary key (day_key, user_id))
+2027-01-01T14:45:45.5644781Z Hibernate: create table disagreements (created_at timestamp(6) with time zone not null, evaluation_id char(36) not null, id char(36) not null, model_a_response_id char(36), model_b_response_id char(36), topic varchar(160) not null, evidence_note TEXT, explanation TEXT not null, disagreement_type enum ('CONTRADICTION','SCOPE_GAP','TONE_DIFF','UNSUPPORTED_CLAIM') not null, severity enum ('HIGH','LOW','MEDIUM') not null, primary key (id))
+2027-01-01T14:45:45.5647442Z Hibernate: create table document_chunks (chunk_index integer not null, page_number integer, token_estimate integer not null, created_at timestamp(6) with time zone not null, document_id char(36) not null, id char(36) not null, content MEDIUMTEXT not null, primary key (id))
+2027-01-01T14:45:45.5652874Z Hibernate: create table messages (created_at timestamp(6) with time zone not null, conversation_id char(36) not null, document_id char(36), id char(36) not null, idempotency_key char(64) unique, content MEDIUMTEXT not null, sender_type enum ('SYSTEM','USER') not null, task_category enum ('CODING','DOCUMENT','EDUCATION','GENERAL','REASONING','SUMMARIZATION','WRITING') not null, primary key (id))
+2027-01-01T14:45:45.5656465Z Hibernate: create table model_responses (estimated_cost_usd numeric(12,6), input_tokens integer, is_favorite boolean not null, latency_ms integer, output_tokens integer, round_number tinyint not null, created_at timestamp(6) with time zone not null, id char(36) not null, message_id char(36) not null, model_id char(36) not null, error_code varchar(60), response_text LONGTEXT, status enum ('CANCELLED','ERROR','PARTIAL','RATE_LIMITED','SUCCESS','TIMEOUT') not null, primary key (id))
+2027-01-01T14:45:45.5667749Z Hibernate: create table multi_agent_sessions (actual_cost_usd numeric(10,6), calls_executed integer not null, consensus_score numeric(5,2), duration_ms integer, estimated_cost_usd numeric(10,6), input_tokens_total integer not null, max_calls integer not null, max_duration_ms integer not null, max_rounds tinyint not null, output_tokens_total integer not null, quota_charged integer not null, quota_reserved integer not null, requested_agents tinyint not null, rounds_executed tinyint not null, token_budget integer not null, completed_at timestamp(6) with time zone, created_at timestamp(6) with time zone not null, started_at timestamp(6) with time zone, conversation_id char(36) not null, id char(36) not null, message_id char(36) not null, user_id char(36) not null, idempotency_key char(64), consensus_criteria_json JSON, error_summary TEXT, final_answer LONGTEXT, plan_json JSON not null, uncertainty_notes TEXT, cost_status enum ('ACTUAL','ESTIMATED','UNKNOWN') not null, status enum ('BUDGET_EXCEEDED','CANCELLED','COMPLETED','FAILED','PARTIAL','PLANNING','RUNNING','TIMEOUT') not null, strategy enum ('CONSENSUS','DEBATE','PARALLEL','RESEARCH_ASSISTED','SEQUENTIAL') not null, primary key (id))
+2027-01-01T14:45:45.5674918Z Hibernate: create table research_sources (retrieved_at timestamp(6) with time zone not null, conversation_id char(36), id char(36) not null, user_id char(36) not null, search_provider varchar(40) not null, source_title varchar(300) not null, query_text varchar(500) not null, source_url varchar(1024) not null, snippet TEXT, primary key (id))
+2027-01-01T14:45:45.5692630Z Hibernate: create table response_evaluations (created_at timestamp(6) with time zone not null, id char(36) not null, judge_model_id char(36) not null, message_id char(36) not null, consolidated_answer LONGTEXT not null, missing_info_json JSON, rubric_json JSON not null, similarities_json JSON, uncertainty_notes TEXT, evaluation_type enum ('COMPARISON','CONSENSUS','DEBATE_VERDICT','JUDGE') not null, primary key (id))
+2027-01-01T14:45:45.5695113Z Hibernate: create table roles (id tinyint generated by default as identity, created_at timestamp(6) with time zone not null, name varchar(50) not null unique, description varchar(255), primary key (id))
+2027-01-01T14:45:45.5709989Z Hibernate: create table subscriptions (daily_request_limit integer not null, created_at timestamp(6) with time zone not null, monthly_token_budget bigint not null, period_end timestamp(6) with time zone not null, period_start timestamp(6) with time zone not null, updated_at timestamp(6) with time zone not null, id char(36) not null, user_id char(36) not null unique, plan_tier enum ('FREE','PRO','TEAM') not null, status enum ('ACTIVE','CANCELLED','PAST_DUE') not null, primary key (id))
+2027-01-01T14:45:45.5713070Z Hibernate: create table uploaded_documents (created_at timestamp(6) with time zone not null, size_bytes bigint not null, id char(36) not null, user_id char(36) not null, sha256_checksum char(64) not null, mime_type varchar(120) not null, original_filename varchar(255) not null, storage_key varchar(255) not null unique, summary_text TEXT, extraction_status enum ('FAILED','PENDING','READY') not null, primary key (id))
+2027-01-01T14:45:45.5717438Z Hibernate: create table usage_logs (estimated_cost_usd numeric(12,6) not null, input_tokens integer not null, latency_ms integer, output_tokens integer not null, created_at timestamp(6) with time zone not null, id bigint generated by default as identity, model_id char(36), provider_id char(36) not null, user_id char(36) not null, error_summary varchar(255), outcome enum ('CANCELLED','ERROR','PARTIAL','QUOTA_BLOCKED','RATE_LIMITED','SUCCESS','TIMEOUT') not null, request_type enum ('ARENA','DEBATE','DOC_QA','HEALTH','JUDGE','MULTI_AGENT','RESEARCH') not null, primary key (id))
+2027-01-01T14:45:45.5719814Z Hibernate: create table user_monthly_token_usage (known_cost_usd numeric(12,6), "year_month" char(7) not null, input_tokens bigint not null, output_tokens bigint not null, updated_at timestamp(6) with time zone not null, user_id char(36) not null, primary key ("year_month", user_id))
+2027-01-01T14:45:45.5721829Z Hibernate: create table user_provider_settings (api_key_last4 char(4), daily_req_limit integer not null, is_enabled boolean not null, key_version smallint not null, updated_at timestamp(6) with time zone not null, key_iv varbinary(16), id char(36) not null, provider_id char(36) not null, user_id char(36) not null, custom_base_url varchar(255), encrypted_api_key TEXT, primary key (id), constraint uk_user_provider unique (user_id, provider_id))
+2027-01-01T14:45:45.5723571Z Hibernate: create table user_roles (role_id tinyint not null, user_id char(36) not null, primary key (role_id, user_id))
+2027-01-01T14:45:45.5726453Z Hibernate: create table users (deletion_attempts integer not null, email_verified boolean not null, created_at timestamp(6) with time zone not null, deleted_at timestamp(6) with time zone, deletion_requested_at timestamp(6) with time zone, last_login_at timestamp(6) with time zone, reset_expires_at timestamp(6) with time zone, updated_at timestamp(6) with time zone not null, id char(36) not null, auth_provider varchar(40), reset_token_hash char(64), password_hash varchar(100), full_name varchar(120) not null, firebase_uid varchar(128) unique, photo_url varchar(512), deletion_error varchar(255), email varchar(255) not null unique, account_status enum ('ACTIVE','DELETED','LOCKED') not null, deletion_status enum ('COMPLETED','FAILED','NONE','PENDING') not null, preferred_theme enum ('DARK','LIGHT','SYSTEM') not null, primary key (id))
+2027-01-01T14:45:45.5755322Z Hibernate: alter table if exists conversations add constraint FKpltqvfcbkql9svdqwh0hw4g1d foreign key (user_id) references users
+2027-01-01T14:45:45.5756298Z Hibernate: alter table if exists subscriptions add constraint FKhro52ohfqfbay9774bev0qinr foreign key (user_id) references users
+2027-01-01T14:45:45.5757396Z Hibernate: alter table if exists user_provider_settings add constraint FKoxyniakyig6y1874qutyu9nro foreign key (provider_id) references ai_providers
+2027-01-01T14:45:45.5758413Z Hibernate: alter table if exists user_provider_settings add constraint FK545lrx9g6an2oenvcymjqsoxx foreign key (user_id) references users
+2027-01-01T14:45:45.5760021Z Hibernate: alter table if exists user_roles add constraint FKh8ciramu9cc9q3qcqiv4ue8a6 foreign key (role_id) references roles
+2027-01-01T14:45:45.5766932Z Hibernate: alter table if exists user_roles add constraint FKhfh9dx7w3ubf1co1vdev94g3f foreign key (user_id) references users
+2027-01-01T14:45:45.5767943Z 2027-01-01T14:45:45.525Z INFO  [none] o.s.o.j.LocalContainerEntityManagerFactoryBean - Initialized JPA EntityManagerFactory for persistence unit 'default'
+2027-01-01T14:45:45.7000101Z 2027-01-01T14:45:45.695Z INFO  [none] a.n.a.m.MultiAgentPersistenceAndIsolationTest - Started MultiAgentPersistenceAndIsolationTest in 0.768 seconds (process running for 40.038)
+2027-01-01T14:45:45.7605000Z Hibernate: insert into users (account_status,auth_provider,created_at,deleted_at,deletion_attempts,deletion_error,deletion_requested_at,deletion_status,email,email_verified,firebase_uid,full_name,last_login_at,password_hash,photo_url,preferred_theme,reset_expires_at,reset_token_hash,updated_at,id) values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+2027-01-01T14:45:45.7618153Z Hibernate: insert into users (account_status,auth_provider,created_at,deleted_at,deletion_attempts,deletion_error,deletion_requested_at,deletion_status,email,email_verified,firebase_uid,full_name,last_login_at,password_hash,photo_url,preferred_theme,reset_expires_at,reset_token_hash,updated_at,id) values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+2027-01-01T14:45:45.7619977Z Hibernate: insert into conversations (created_at,deleted_at,folder_label,mode,is_pinned,title,updated_at,user_id,id) values (?,?,?,?,?,?,?,?,?)
+2027-01-01T14:45:45.7622635Z Hibernate: select s1_0.id,s1_0.created_at,s1_0.daily_request_limit,s1_0.monthly_token_budget,s1_0.period_end,s1_0.period_start,s1_0.plan_tier,s1_0.status,s1_0.updated_at,s1_0.user_id from subscriptions s1_0 where s1_0.user_id=?
+2027-01-01T14:45:45.7624098Z Hibernate: select duq1_0.day_key,duq1_0.user_id,duq1_0.limit_count,duq1_0.updated_at,duq1_0.used_count from daily_user_quotas duq1_0 where duq1_0.user_id=? and duq1_0.day_key=?
+2027-01-01T14:45:45.7626106Z Hibernate: select duq1_0.day_key,duq1_0.user_id,duq1_0.limit_count,duq1_0.updated_at,duq1_0.used_count from daily_user_quotas duq1_0 where (duq1_0.day_key,duq1_0.user_id) in ((?,?))
+2027-01-01T14:45:45.7631332Z Hibernate: insert into daily_user_quotas (limit_count,updated_at,used_count,day_key,user_id) values (?,?,?,?,?)
+2027-01-01T14:45:45.7632464Z Hibernate: update daily_user_quotas duq1_0 set used_count=(duq1_0.used_count+cast(? as integer)),updated_at=? where duq1_0.user_id=? and duq1_0.day_key=? and (duq1_0.used_count+cast(? as integer))<=duq1_0.limit_count
+2027-01-01T14:45:45.7633881Z Hibernate: select duq1_0.day_key,duq1_0.user_id,duq1_0.limit_count,duq1_0.updated_at,duq1_0.used_count from daily_user_quotas duq1_0 where duq1_0.user_id=? and duq1_0.day_key=?
+2027-01-01T14:45:45.7635029Z Hibernate: select duq1_0.day_key,duq1_0.user_id,duq1_0.limit_count,duq1_0.updated_at,duq1_0.used_count from daily_user_quotas duq1_0 where duq1_0.user_id=? and duq1_0.day_key=?
+2027-01-01T14:45:45.7636290Z Hibernate: select c1_0.id,c1_0.created_at,c1_0.deleted_at,c1_0.folder_label,c1_0.mode,c1_0.is_pinned,c1_0.title,c1_0.updated_at,c1_0.user_id from conversations c1_0 where c1_0.id=? and c1_0.user_id=? and c1_0.deleted_at is null
+2027-01-01T14:45:45.7637615Z Hibernate: select m1_0.id,m1_0.content,m1_0.conversation_id,m1_0.created_at,m1_0.document_id,m1_0.idempotency_key,m1_0.sender_type,m1_0.task_category from messages m1_0 where m1_0.idempotency_key=?
+2027-01-01T14:45:45.8199505Z Hibernate: select c1_0.id,c1_0.created_at,c1_0.deleted_at,c1_0.folder_label,c1_0.mode,c1_0.is_pinned,c1_0.title,c1_0.updated_at,c1_0.user_id from conversations c1_0 where c1_0.id=? and c1_0.user_id=? and c1_0.deleted_at is null
+2027-01-01T14:45:45.8214045Z Hibernate: insert into messages (content,conversation_id,created_at,document_id,idempotency_key,sender_type,task_category,id) values (?,?,?,?,?,?,?,?)
+2027-01-01T14:45:45.8216880Z Hibernate: insert into multi_agent_sessions (actual_cost_usd,calls_executed,completed_at,consensus_criteria_json,consensus_score,conversation_id,cost_status,created_at,duration_ms,error_summary,estimated_cost_usd,final_answer,idempotency_key,input_tokens_total,max_calls,max_duration_ms,max_rounds,message_id,output_tokens_total,plan_json,quota_charged,quota_reserved,requested_agents,rounds_executed,started_at,status,strategy,token_budget,uncertainty_notes,user_id,id) values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+2027-01-01T14:45:45.8236339Z Hibernate: select mas1_0.id,mas1_0.actual_cost_usd,mas1_0.calls_executed,mas1_0.completed_at,mas1_0.consensus_criteria_json,mas1_0.consensus_score,mas1_0.conversation_id,mas1_0.cost_status,mas1_0.created_at,mas1_0.duration_ms,mas1_0.error_summary,mas1_0.estimated_cost_usd,mas1_0.final_answer,mas1_0.idempotency_key,mas1_0.input_tokens_total,mas1_0.max_calls,mas1_0.max_duration_ms,mas1_0.max_rounds,mas1_0.message_id,mas1_0.output_tokens_total,mas1_0.plan_json,mas1_0.quota_charged,mas1_0.quota_reserved,mas1_0.requested_agents,mas1_0.rounds_executed,mas1_0.started_at,mas1_0.status,mas1_0.strategy,mas1_0.token_budget,mas1_0.uncertainty_notes,mas1_0.user_id from multi_agent_sessions mas1_0 where mas1_0.id=? and mas1_0.user_id=?
+2027-01-01T14:45:45.8240218Z Hibernate: select ae1_0.id,ae1_0.agent_slot,ae1_0.completed_at,ae1_0.cost_status,ae1_0.error_code,ae1_0.error_message,ae1_0.estimated_cost_usd,ae1_0.fallback_used,ae1_0.input_summary_hash,ae1_0.input_tokens,ae1_0.latency_ms,ae1_0.model_id,ae1_0.output_text,ae1_0.output_tokens,ae1_0.parent_execution_id,ae1_0.provider_id,ae1_0.retry_count,ae1_0.role_key,ae1_0.round_number,ae1_0.session_id,ae1_0.stage_index,ae1_0.started_at,ae1_0.status,ae1_0.structured_json,ae1_0.system_prompt_version,ae1_0.ttft_ms from agent_executions ae1_0 where ae1_0.id=?
+2027-01-01T14:45:45.8243705Z Hibernate: select ae1_0.id,ae1_0.agent_slot,ae1_0.completed_at,ae1_0.cost_status,ae1_0.error_code,ae1_0.error_message,ae1_0.estimated_cost_usd,ae1_0.fallback_used,ae1_0.input_summary_hash,ae1_0.input_tokens,ae1_0.latency_ms,ae1_0.model_id,ae1_0.output_text,ae1_0.output_tokens,ae1_0.parent_execution_id,ae1_0.provider_id,ae1_0.retry_count,ae1_0.role_key,ae1_0.round_number,ae1_0.session_id,ae1_0.stage_index,ae1_0.started_at,ae1_0.status,ae1_0.structured_json,ae1_0.system_prompt_version,ae1_0.ttft_ms from agent_executions ae1_0 where ae1_0.id=?
+2027-01-01T14:45:45.8246567Z Hibernate: insert into agent_executions (agent_slot,completed_at,cost_status,error_code,error_message,estimated_cost_usd,fallback_used,input_summary_hash,input_tokens,latency_ms,model_id,output_text,output_tokens,parent_execution_id,provider_id,retry_count,role_key,round_number,session_id,stage_index,started_at,status,structured_json,system_prompt_version,ttft_ms,id) values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+2027-01-01T14:45:45.8249242Z Hibernate: insert into agent_executions (agent_slot,completed_at,cost_status,error_code,error_message,estimated_cost_usd,fallback_used,input_summary_hash,input_tokens,latency_ms,model_id,output_text,output_tokens,parent_execution_id,provider_id,retry_count,role_key,round_number,session_id,stage_index,started_at,status,structured_json,system_prompt_version,ttft_ms,id) values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+2027-01-01T14:45:45.8251131Z Hibernate: insert into agent_evidence_links (agent_execution_id,citation_label,created_at,session_id,source_id,source_type,id) values (?,?,?,?,?,?,?)
+2027-01-01T14:45:45.8252439Z Hibernate: update daily_user_quotas duq1_0 set used_count=case when duq1_0.used_count>=? then (duq1_0.used_count-cast(? as integer)) else 0 end,updated_at=? where duq1_0.user_id=? and duq1_0.day_key=?
+2027-01-01T14:45:45.8253961Z Hibernate: select umtu1_0.user_id,umtu1_0."year_month",umtu1_0.input_tokens,umtu1_0.known_cost_usd,umtu1_0.output_tokens,umtu1_0.updated_at from user_monthly_token_usage umtu1_0 where umtu1_0.user_id=? and umtu1_0."year_month"=?
+2027-01-01T14:45:45.8255374Z Hibernate: select umtu1_0.user_id,umtu1_0."year_month",umtu1_0.input_tokens,umtu1_0.known_cost_usd,umtu1_0.output_tokens,umtu1_0.updated_at from user_monthly_token_usage umtu1_0 where (umtu1_0.user_id,umtu1_0."year_month") in ((?,?))
+2027-01-01T14:45:45.8256822Z Hibernate: insert into user_monthly_token_usage (input_tokens,known_cost_usd,output_tokens,updated_at,user_id,"year_month") values (?,?,?,?,?,?)
+2027-01-01T14:45:45.8257920Z Hibernate: update user_monthly_token_usage umtu1_0 set input_tokens=(umtu1_0.input_tokens+cast(? as bigint)),output_tokens=(umtu1_0.output_tokens+cast(? as bigint)),updated_at=? where umtu1_0.user_id=? and umtu1_0."year_month"=?
+2027-01-01T14:45:45.8259355Z Hibernate: select ap1_0.id,ap1_0.api_base_url,ap1_0.created_at,ap1_0.display_name,ap1_0.is_enabled,ap1_0.health_status,ap1_0.provider_key,ap1_0.supports_streaming,ap1_0.updated_at from ai_providers ap1_0 where ap1_0.provider_key=?
+2027-01-01T14:45:45.8260611Z Hibernate: select ap1_0.id,ap1_0.api_base_url,ap1_0.created_at,ap1_0.display_name,ap1_0.is_enabled,ap1_0.health_status,ap1_0.provider_key,ap1_0.supports_streaming,ap1_0.updated_at from ai_providers ap1_0 where ap1_0.provider_key=?
+2027-01-01T14:45:45.8263229Z Hibernate: select mas1_0.id,mas1_0.actual_cost_usd,mas1_0.calls_executed,mas1_0.completed_at,mas1_0.consensus_criteria_json,mas1_0.consensus_score,mas1_0.conversation_id,mas1_0.cost_status,mas1_0.created_at,mas1_0.duration_ms,mas1_0.error_summary,mas1_0.estimated_cost_usd,mas1_0.final_answer,mas1_0.idempotency_key,mas1_0.input_tokens_total,mas1_0.max_calls,mas1_0.max_duration_ms,mas1_0.max_rounds,mas1_0.message_id,mas1_0.output_tokens_total,mas1_0.plan_json,mas1_0.quota_charged,mas1_0.quota_reserved,mas1_0.requested_agents,mas1_0.rounds_executed,mas1_0.started_at,mas1_0.status,mas1_0.strategy,mas1_0.token_budget,mas1_0.uncertainty_notes,mas1_0.user_id from multi_agent_sessions mas1_0 where mas1_0.id=?
+2027-01-01T14:45:45.8296893Z Hibernate: update multi_agent_sessions set actual_cost_usd=?,calls_executed=?,completed_at=?,consensus_criteria_json=?,consensus_score=?,conversation_id=?,cost_status=?,duration_ms=?,error_summary=?,estimated_cost_usd=?,final_answer=?,idempotency_key=?,input_tokens_total=?,max_calls=?,max_duration_ms=?,max_rounds=?,message_id=?,output_tokens_total=?,plan_json=?,quota_charged=?,quota_reserved=?,requested_agents=?,rounds_executed=?,started_at=?,status=?,strategy=?,token_budget=?,uncertainty_notes=?,user_id=? where id=?
+2027-01-01T14:45:45.8298803Z Hibernate: select duq1_0.day_key,duq1_0.user_id,duq1_0.limit_count,duq1_0.updated_at,duq1_0.used_count from daily_user_quotas duq1_0 where duq1_0.user_id=? and duq1_0.day_key=?
+2027-01-01T14:45:45.8299936Z Hibernate: select umtu1_0.user_id,umtu1_0."year_month",umtu1_0.input_tokens,umtu1_0.known_cost_usd,umtu1_0.output_tokens,umtu1_0.updated_at from user_monthly_token_usage umtu1_0 where umtu1_0.user_id=? and umtu1_0."year_month"=?
+2027-01-01T14:45:45.8301164Z Hibernate: select s1_0.id,s1_0.created_at,s1_0.daily_request_limit,s1_0.monthly_token_budget,s1_0.period_end,s1_0.period_start,s1_0.plan_tier,s1_0.status,s1_0.updated_at,s1_0.user_id from subscriptions s1_0 where s1_0.user_id=?
+2027-01-01T14:45:45.8302401Z Hibernate: select umtu1_0.user_id,umtu1_0."year_month",umtu1_0.input_tokens,umtu1_0.known_cost_usd,umtu1_0.output_tokens,umtu1_0.updated_at from user_monthly_token_usage umtu1_0 where umtu1_0.user_id=? and umtu1_0."year_month"=?
+2027-01-01T14:45:45.8303774Z Hibernate: select s1_0.id,s1_0.created_at,s1_0.daily_request_limit,s1_0.monthly_token_budget,s1_0.period_end,s1_0.period_start,s1_0.plan_tier,s1_0.status,s1_0.updated_at,s1_0.user_id from subscriptions s1_0 where s1_0.user_id=?
+2027-01-01T14:45:45.8305013Z Hibernate: select umtu1_0.user_id,umtu1_0."year_month",umtu1_0.input_tokens,umtu1_0.known_cost_usd,umtu1_0.output_tokens,umtu1_0.updated_at from user_monthly_token_usage umtu1_0 where umtu1_0.user_id=? and umtu1_0."year_month"=?
+2027-01-01T14:45:45.8307696Z Hibernate: select mas1_0.id,mas1_0.actual_cost_usd,mas1_0.calls_executed,mas1_0.completed_at,mas1_0.consensus_criteria_json,mas1_0.consensus_score,mas1_0.conversation_id,mas1_0.cost_status,mas1_0.created_at,mas1_0.duration_ms,mas1_0.error_summary,mas1_0.estimated_cost_usd,mas1_0.final_answer,mas1_0.idempotency_key,mas1_0.input_tokens_total,mas1_0.max_calls,mas1_0.max_duration_ms,mas1_0.max_rounds,mas1_0.message_id,mas1_0.output_tokens_total,mas1_0.plan_json,mas1_0.quota_charged,mas1_0.quota_reserved,mas1_0.requested_agents,mas1_0.rounds_executed,mas1_0.started_at,mas1_0.status,mas1_0.strategy,mas1_0.token_budget,mas1_0.uncertainty_notes,mas1_0.user_id from multi_agent_sessions mas1_0 where mas1_0.id=? and mas1_0.user_id=?
+2027-01-01T14:45:45.8310126Z Hibernate: delete from multi_agent_sessions where id=?
+2027-01-01T14:45:45.8312492Z Hibernate: select mas1_0.id,mas1_0.actual_cost_usd,mas1_0.calls_executed,mas1_0.completed_at,mas1_0.consensus_criteria_json,mas1_0.consensus_score,mas1_0.conversation_id,mas1_0.cost_status,mas1_0.created_at,mas1_0.duration_ms,mas1_0.error_summary,mas1_0.estimated_cost_usd,mas1_0.final_answer,mas1_0.idempotency_key,mas1_0.input_tokens_total,mas1_0.max_calls,mas1_0.max_duration_ms,mas1_0.max_rounds,mas1_0.message_id,mas1_0.output_tokens_total,mas1_0.plan_json,mas1_0.quota_charged,mas1_0.quota_reserved,mas1_0.requested_agents,mas1_0.rounds_executed,mas1_0.started_at,mas1_0.status,mas1_0.strategy,mas1_0.token_budget,mas1_0.uncertainty_notes,mas1_0.user_id from multi_agent_sessions mas1_0 where mas1_0.id=? and mas1_0.user_id=?
+2027-01-01T14:45:45.8436997Z Hibernate: insert into users (account_status,auth_provider,created_at,deleted_at,deletion_attempts,deletion_error,deletion_requested_at,deletion_status,email,email_verified,firebase_uid,full_name,last_login_at,password_hash,photo_url,preferred_theme,reset_expires_at,reset_token_hash,updated_at,id) values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+2027-01-01T14:45:45.8439235Z Hibernate: insert into users (account_status,auth_provider,created_at,deleted_at,deletion_attempts,deletion_error,deletion_requested_at,deletion_status,email,email_verified,firebase_uid,full_name,last_login_at,password_hash,photo_url,preferred_theme,reset_expires_at,reset_token_hash,updated_at,id) values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+2027-01-01T14:45:45.8441164Z Hibernate: insert into conversations (created_at,deleted_at,folder_label,mode,is_pinned,title,updated_at,user_id,id) values (?,?,?,?,?,?,?,?,?)
+2027-01-01T14:45:45.8442593Z Hibernate: select c1_0.id,c1_0.created_at,c1_0.deleted_at,c1_0.folder_label,c1_0.mode,c1_0.is_pinned,c1_0.title,c1_0.updated_at,c1_0.user_id from conversations c1_0 where c1_0.id=? and c1_0.user_id=? and c1_0.deleted_at is null
+2027-01-01T14:45:45.8444181Z Hibernate: select c1_0.id,c1_0.created_at,c1_0.deleted_at,c1_0.folder_label,c1_0.mode,c1_0.is_pinned,c1_0.title,c1_0.updated_at,c1_0.user_id from conversations c1_0 where c1_0.id=? and c1_0.user_id=? and c1_0.deleted_at is null
+2027-01-01T14:45:45.8445481Z Hibernate: select m1_0.id,m1_0.content,m1_0.conversation_id,m1_0.created_at,m1_0.document_id,m1_0.idempotency_key,m1_0.sender_type,m1_0.task_category from messages m1_0 where m1_0.idempotency_key=?
+2027-01-01T14:45:45.8446885Z Hibernate: select c1_0.id,c1_0.created_at,c1_0.deleted_at,c1_0.folder_label,c1_0.mode,c1_0.is_pinned,c1_0.title,c1_0.updated_at,c1_0.user_id from conversations c1_0 where c1_0.id=? and c1_0.user_id=? and c1_0.deleted_at is null
+2027-01-01T14:45:45.8448051Z Hibernate: insert into messages (content,conversation_id,created_at,document_id,idempotency_key,sender_type,task_category,id) values (?,?,?,?,?,?,?,?)
+2027-01-01T14:45:45.8450228Z Hibernate: insert into multi_agent_sessions (actual_cost_usd,calls_executed,completed_at,consensus_criteria_json,consensus_score,conversation_id,cost_status,created_at,duration_ms,error_summary,estimated_cost_usd,final_answer,idempotency_key,input_tokens_total,max_calls,max_duration_ms,max_rounds,message_id,output_tokens_total,plan_json,quota_charged,quota_reserved,requested_agents,rounds_executed,started_at,status,strategy,token_budget,uncertainty_notes,user_id,id) values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+2027-01-01T14:45:45.8454007Z Hibernate: select mas1_0.id,mas1_0.actual_cost_usd,mas1_0.calls_executed,mas1_0.completed_at,mas1_0.consensus_criteria_json,mas1_0.consensus_score,mas1_0.conversation_id,mas1_0.cost_status,mas1_0.created_at,mas1_0.duration_ms,mas1_0.error_summary,mas1_0.estimated_cost_usd,mas1_0.final_answer,mas1_0.idempotency_key,mas1_0.input_tokens_total,mas1_0.max_calls,mas1_0.max_duration_ms,mas1_0.max_rounds,mas1_0.message_id,mas1_0.output_tokens_total,mas1_0.plan_json,mas1_0.quota_charged,mas1_0.quota_reserved,mas1_0.requested_agents,mas1_0.rounds_executed,mas1_0.started_at,mas1_0.status,mas1_0.strategy,mas1_0.token_budget,mas1_0.uncertainty_notes,mas1_0.user_id from multi_agent_sessions mas1_0 where mas1_0.id=? and mas1_0.user_id=?
+2027-01-01T14:45:45.8458032Z Hibernate: select mas1_0.id,mas1_0.actual_cost_usd,mas1_0.calls_executed,mas1_0.completed_at,mas1_0.consensus_criteria_json,mas1_0.consensus_score,mas1_0.conversation_id,mas1_0.cost_status,mas1_0.created_at,mas1_0.duration_ms,mas1_0.error_summary,mas1_0.estimated_cost_usd,mas1_0.final_answer,mas1_0.idempotency_key,mas1_0.input_tokens_total,mas1_0.max_calls,mas1_0.max_duration_ms,mas1_0.max_rounds,mas1_0.message_id,mas1_0.output_tokens_total,mas1_0.plan_json,mas1_0.quota_charged,mas1_0.quota_reserved,mas1_0.requested_agents,mas1_0.rounds_executed,mas1_0.started_at,mas1_0.status,mas1_0.strategy,mas1_0.token_budget,mas1_0.uncertainty_notes,mas1_0.user_id from multi_agent_sessions mas1_0 where mas1_0.user_id=? order by mas1_0.created_at desc fetch first ? rows only
+2027-01-01T14:45:45.8462373Z Hibernate: select mas1_0.id,mas1_0.actual_cost_usd,mas1_0.calls_executed,mas1_0.completed_at,mas1_0.consensus_criteria_json,mas1_0.consensus_score,mas1_0.conversation_id,mas1_0.cost_status,mas1_0.created_at,mas1_0.duration_ms,mas1_0.error_summary,mas1_0.estimated_cost_usd,mas1_0.final_answer,mas1_0.idempotency_key,mas1_0.input_tokens_total,mas1_0.max_calls,mas1_0.max_duration_ms,mas1_0.max_rounds,mas1_0.message_id,mas1_0.output_tokens_total,mas1_0.plan_json,mas1_0.quota_charged,mas1_0.quota_reserved,mas1_0.requested_agents,mas1_0.rounds_executed,mas1_0.started_at,mas1_0.status,mas1_0.strategy,mas1_0.token_budget,mas1_0.uncertainty_notes,mas1_0.user_id from multi_agent_sessions mas1_0 where mas1_0.id=? and mas1_0.user_id=?
+2027-01-01T14:45:45.8467026Z Hibernate: select mas1_0.id,mas1_0.actual_cost_usd,mas1_0.calls_executed,mas1_0.completed_at,mas1_0.consensus_criteria_json,mas1_0.consensus_score,mas1_0.conversation_id,mas1_0.cost_status,mas1_0.created_at,mas1_0.duration_ms,mas1_0.error_summary,mas1_0.estimated_cost_usd,mas1_0.final_answer,mas1_0.idempotency_key,mas1_0.input_tokens_total,mas1_0.max_calls,mas1_0.max_duration_ms,mas1_0.max_rounds,mas1_0.message_id,mas1_0.output_tokens_total,mas1_0.plan_json,mas1_0.quota_charged,mas1_0.quota_reserved,mas1_0.requested_agents,mas1_0.rounds_executed,mas1_0.started_at,mas1_0.status,mas1_0.strategy,mas1_0.token_budget,mas1_0.uncertainty_notes,mas1_0.user_id from multi_agent_sessions mas1_0 where mas1_0.id=? and mas1_0.user_id=?
+2027-01-01T14:45:45.8497717Z [INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.944 s -- in ai.nexora.ai.multiagent.MultiAgentPersistenceAndIsolationTest
+2027-01-01T14:45:45.8498377Z [INFO] Running ai.nexora.ai.multiagent.MultiAgentLimitsAndCostTest
+2027-01-01T14:45:45.8644876Z [ERROR] Tests run: 5, Failures: 0, Errors: 1, Skipped: 0, Time elapsed: 0.014 s <<< FAILURE! -- in ai.nexora.ai.multiagent.MultiAgentLimitsAndCostTest
+2027-01-01T14:45:45.8654626Z [ERROR] ai.nexora.ai.multiagent.MultiAgentLimitsAndCostTest.planBuilderValidatesPhase52ScopeAndHardLimitsAndMarksUnknownCost -- Time elapsed: 0.004 s <<< ERROR!
+2027-01-01T14:45:45.8676693Z ai.nexora.exception.GlobalExceptionHandler$ApiException: Unsupported agentCount 6. Supported values: [2, 4]
+2027-01-01T14:45:45.8677291Z 	at ai.nexora.ai.multiagent.ExecutionPlanBuilder.build(ExecutionPlanBuilder.java:63)
+2027-01-01T14:45:45.8678132Z 	at ai.nexora.ai.multiagent.MultiAgentLimitsAndCostTest.planBuilderValidatesPhase52ScopeAndHardLimitsAndMarksUnknownCost(MultiAgentLimitsAndCostTest.java:191)
+2027-01-01T14:45:45.8679218Z 	at java.base/java.lang.reflect.Method.invoke(Method.java:580)
+2027-01-01T14:45:45.8679582Z 	at java.base/java.util.ArrayList.forEach(ArrayList.java:1596)
+2027-01-01T14:45:45.8679899Z 	at java.base/java.util.ArrayList.forEach(ArrayList.java:1596)
+2027-01-01T14:45:45.8680041Z 
+2027-01-01T14:45:45.8680156Z [INFO] Running ai.nexora.ai.document.KeywordRetrievalServiceTest
+2027-01-01T14:45:45.9325607Z [INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.068 s -- in ai.nexora.ai.document.KeywordRetrievalServiceTest
+2027-01-01T14:45:45.9365850Z [INFO] Running ai.nexora.ai.document.DocumentExtractorTest
+2027-01-01T14:45:46.2943246Z [INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.364 s -- in ai.nexora.ai.document.DocumentExtractorTest
+2027-01-01T14:45:46.2944323Z [INFO] Running ai.nexora.ai.router.ModelRouterPhase3Test
+2027-01-01T14:45:46.2998812Z [INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.005 s -- in ai.nexora.ai.router.ModelRouterPhase3Test
+2027-01-01T14:45:46.2999541Z [INFO] Running ai.nexora.ai.ProviderStartupAndOptionalityTest
+2027-01-01T14:45:46.3788204Z [INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.077 s -- in ai.nexora.ai.ProviderStartupAndOptionalityTest
+2027-01-01T14:45:46.3794080Z [INFO] Running ai.nexora.ai.provider.ProviderAdaptersMockHttpTest
+2027-01-01T14:45:50.0175011Z [INFO] Tests run: 10, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 3.635 s -- in ai.nexora.ai.provider.ProviderAdaptersMockHttpTest
+2027-01-01T14:45:50.0193316Z [INFO] Running ai.nexora.ai.provider.CircuitBreakerTest
+2027-01-01T14:45:50.0281295Z [INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.001 s -- in ai.nexora.ai.provider.CircuitBreakerTest
+2027-01-01T14:45:50.0281873Z [INFO] Running ai.nexora.ai.judge.AiJudgeEngineTest
+2027-01-01T14:45:50.0324219Z [INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.004 s -- in ai.nexora.ai.judge.AiJudgeEngineTest
+2027-01-01T14:45:50.0333928Z [INFO] Running ai.nexora.ai.research.ResearchServiceSecurityTest
+2027-01-01T14:45:50.0354737Z [INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.001 s -- in ai.nexora.ai.research.ResearchServiceSecurityTest
+2027-01-01T14:45:50.0355367Z [INFO] Running ai.nexora.service.UserAccountServiceTest
+2027-01-01T14:45:50.4507422Z [INFO] Tests run: 12, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.419 s -- in ai.nexora.service.UserAccountServiceTest
+2027-01-01T14:45:50.4508340Z [INFO] Running ai.nexora.service.QuotaServiceConcurrencyTest
+2027-01-01T14:45:50.6125388Z 2027-01-01T14:45:50.444Z INFO  [none] o.s.t.c.s.AnnotationConfigContextLoaderUtils - Could not detect default configuration classes for test class [ai.nexora.service.QuotaServiceConcurrencyTest]: QuotaServiceConcurrencyTest does not declare any static, non-private, non-final, nested classes annotated with @Configuration.
+2027-01-01T14:45:50.6133569Z 2027-01-01T14:45:50.454Z INFO  [none] o.s.b.t.c.SpringBootTestContextBootstrapper - Found @SpringBootConfiguration ai.nexora.NexoraApplication for test class ai.nexora.service.QuotaServiceConcurrencyTest
+2027-01-01T14:45:50.6134418Z 
+2027-01-01T14:45:50.6134716Z   .   ____          _            __ _ _
+2027-01-01T14:45:50.6135217Z  /\\ / ___'_ __ _ _(_)_ __  __ _ \ \ \ \
+2027-01-01T14:45:50.6135624Z ( ( )\___ | '_ | '_| | '_ \/ _` | \ \ \ \
+2027-01-01T14:45:50.6136003Z  \\/  ___)| |_)| | | | | || (_| |  ) ) ) )
+2027-01-01T14:45:50.6136377Z   '  |____| .__|_| |_|_| |_\__, | / / / /
+2027-01-01T14:45:50.6136749Z  =========|_|==============|___/=/_/_/_/
+2027-01-01T14:45:50.6137040Z 
+2027-01-01T14:45:50.6137382Z  :: Spring Boot ::                (v3.3.5)
+2027-01-01T14:45:50.6137688Z 
+2027-01-01T14:45:50.6138439Z 2027-01-01T14:45:50.475Z INFO  [none] a.n.s.QuotaServiceConcurrencyTest - Starting QuotaServiceConcurrencyTest using Java 21.0.13.1 with PID 2242 (started by runner in /home/runner/work/NEXORA-AI/NEXORA-AI/nexora-backend)
+2027-01-01T14:45:50.6140174Z 2027-01-01T14:45:50.475Z INFO  [none] a.n.s.QuotaServiceConcurrencyTest - No active profile set, falling back to 1 default profile: "default"
+2027-01-01T14:45:50.6141442Z 2027-01-01T14:45:50.532Z INFO  [none] o.s.d.r.c.RepositoryConfigurationDelegate - Bootstrapping Spring Data JPA repositories in DEFAULT mode.
+2027-01-01T14:45:50.6148912Z 2027-01-01T14:45:50.550Z INFO  [none] o.s.d.r.c.RepositoryConfigurationDelegate - Finished Spring Data repository scanning in 17 ms. Found 22 JPA repository interfaces.
+2027-01-01T14:45:50.6150252Z 2027-01-01T14:45:50.559Z INFO  [none] o.s.b.t.a.j.TestDatabaseAutoConfiguration$EmbeddedDataSourceBeanFactoryPostProcessor - Replacing 'dataSource' DataSource bean with embedded version
+2027-01-01T14:45:50.6151889Z 2027-01-01T14:45:50.567Z INFO  [none] o.s.j.d.e.EmbeddedDatabaseFactory - Starting embedded database: url='jdbc:h2:mem:90f7ddcf-5822-4317-8af5-eb27203bda6b;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=false', username='sa'
+2027-01-01T14:45:50.6153071Z 2027-01-01T14:45:50.594Z INFO  [none] o.h.jpa.internal.util.LogHelper - HHH000204: Processing PersistenceUnitInfo [name: default]
+2027-01-01T14:45:50.6154071Z 2027-01-01T14:45:50.596Z INFO  [none] o.h.c.i.RegionFactoryInitiator - HHH000026: Second-level cache disabled
+2027-01-01T14:45:50.6154918Z 2027-01-01T14:45:50.602Z INFO  [none] o.s.o.j.p.SpringPersistenceUnitInfo - No LoadTimeWeaver setup: ignoring JPA class transformer
+2027-01-01T14:45:50.9109411Z 2027-01-01T14:45:50.768Z INFO  [none] o.h.e.t.j.p.i.JtaPlatformInitiator - HHH000489: No JTA platform available (set 'hibernate.transaction.jta.platform' to enable JTA platform integration)
+2027-01-01T14:45:50.9154557Z Hibernate: drop table if exists agent_evidence_links cascade 
+2027-01-01T14:45:50.9155431Z Hibernate: drop table if exists agent_executions cascade 
+2027-01-01T14:45:50.9184335Z Hibernate: drop table if exists ai_models cascade 
+2027-01-01T14:45:50.9197261Z Hibernate: drop table if exists ai_providers cascade 
+2027-01-01T14:45:50.9224114Z Hibernate: drop table if exists audit_logs cascade 
+2027-01-01T14:45:50.9254022Z Hibernate: drop table if exists blocked_identities cascade 
+2027-01-01T14:45:50.9254731Z Hibernate: drop table if exists conversations cascade 
+2027-01-01T14:45:50.9284023Z Hibernate: drop table if exists daily_user_quotas cascade 
+2027-01-01T14:45:50.9314126Z Hibernate: drop table if exists disagreements cascade 
+2027-01-01T14:45:50.9343846Z Hibernate: drop table if exists document_chunks cascade 
+2027-01-01T14:45:50.9344499Z Hibernate: drop table if exists messages cascade 
+2027-01-01T14:45:50.9374035Z Hibernate: drop table if exists model_responses cascade 
+2027-01-01T14:45:50.9403893Z Hibernate: drop table if exists multi_agent_sessions cascade 
+2027-01-01T14:45:50.9404549Z Hibernate: drop table if exists research_sources cascade 
+2027-01-01T14:45:50.9434002Z Hibernate: drop table if exists response_evaluations cascade 
+2027-01-01T14:45:50.9463878Z Hibernate: drop table if exists roles cascade 
+2027-01-01T14:45:50.9493790Z Hibernate: drop table if exists subscriptions cascade 
+2027-01-01T14:45:50.9494389Z Hibernate: drop table if exists uploaded_documents cascade 
+2027-01-01T14:45:50.9523777Z Hibernate: drop table if exists usage_logs cascade 
+2027-01-01T14:45:50.9553821Z Hibernate: drop table if exists user_monthly_token_usage cascade 
+2027-01-01T14:45:50.9554393Z Hibernate: drop table if exists user_provider_settings cascade 
+2027-01-01T14:45:50.9583820Z Hibernate: drop table if exists user_roles cascade 
+2027-01-01T14:45:50.9613806Z Hibernate: drop table if exists users cascade 
+2027-01-01T14:45:50.9644955Z Hibernate: create table agent_evidence_links (created_at timestamp(6) with time zone not null, citation_label varchar(32) not null, agent_execution_id char(36), id char(36) not null, session_id char(36) not null, source_id varchar(64) not null, source_type enum ('AGENT_EXECUTION','DOCUMENT_CHUNK','RESEARCH_SOURCE') not null, primary key (id))
+2027-01-01T14:45:50.9649754Z Hibernate: create table agent_executions (agent_slot tinyint not null, estimated_cost_usd numeric(10,6), fallback_used boolean not null, input_tokens integer, latency_ms integer, output_tokens integer, retry_count tinyint not null, round_number tinyint not null, stage_index tinyint not null, ttft_ms integer, completed_at timestamp(6) with time zone, started_at timestamp(6) with time zone, role_key varchar(32) not null, system_prompt_version varchar(32) not null, id char(36) not null, parent_execution_id char(36), session_id char(36) not null, error_code varchar(64), input_summary_hash char(64) not null, provider_id varchar(64) not null, model_id varchar(128) not null, error_message varchar(512), output_text LONGTEXT, structured_json JSON, cost_status enum ('ACTUAL','ESTIMATED','UNKNOWN') not null, status enum ('BUDGET_EXCEEDED','CANCELLED','ERROR','PARTIAL','RATE_LIMITED','SKIPPED','SUCCESS','TIMEOUT') not null, primary key (id))
+2027-01-01T14:45:50.9674988Z Hibernate: create table ai_models (context_window integer not null, input_cost_per_1m numeric(10,4), is_active boolean not null, is_judge_eligible boolean not null, output_cost_per_1m numeric(10,4), created_at timestamp(6) with time zone not null, id char(36) not null, provider_id char(36) not null, display_name varchar(120) not null, model_code varchar(120) not null, capability_tags JSON not null, primary key (id))
+2027-01-01T14:45:50.9705246Z Hibernate: create table ai_providers (is_enabled boolean not null, supports_streaming boolean not null, created_at timestamp(6) with time zone not null, updated_at timestamp(6) with time zone not null, id char(36) not null, provider_key varchar(40) not null unique, display_name varchar(80) not null, api_base_url varchar(255), health_status enum ('DEGRADED','HEALTHY','UNAVAILABLE','UNCONFIGURED') not null, primary key (id))
+2027-01-01T14:45:50.9734798Z Hibernate: create table audit_logs (created_at timestamp(6) with time zone not null, id bigint generated by default as identity, user_id char(36), action varchar(64) not null, ip_hash char(64), request_id varchar(64), details_json JSON, outcome enum ('DENIED','FAILURE','SUCCESS') not null, primary key (id))
+2027-01-01T14:45:50.9765008Z Hibernate: create table blocked_identities (attempts integer not null, created_at timestamp(6) with time zone not null, updated_at timestamp(6) with time zone not null, user_id char(36), firebase_uid varchar(128) not null, remote_delete_error varchar(255), reason enum ('DELETED','DISABLED','PENDING_DELETION') not null, remote_delete_status enum ('COMPLETED','FAILED','NOT_REQUIRED','PENDING') not null, primary key (firebase_uid))
+2027-01-01T14:45:50.9767655Z Hibernate: create table conversations (is_pinned boolean not null, created_at timestamp(6) with time zone not null, deleted_at timestamp(6) with time zone, updated_at timestamp(6) with time zone not null, id char(36) not null, user_id char(36) not null, folder_label varchar(60), title varchar(180) not null, mode enum ('ARENA','COMPARISON','DEBATE','DOCUMENT_QA','MULTI_AGENT') not null, primary key (id))
+2027-01-01T14:45:50.9794472Z Hibernate: create table daily_user_quotas (limit_count integer not null, used_count integer not null, updated_at timestamp(6) with time zone not null, day_key char(10) not null, user_id char(36) not null, primary key (day_key, user_id))
+2027-01-01T14:45:50.9824980Z Hibernate: create table disagreements (created_at timestamp(6) with time zone not null, evaluation_id char(36) not null, id char(36) not null, model_a_response_id char(36), model_b_response_id char(36), topic varchar(160) not null, evidence_note TEXT, explanation TEXT not null, disagreement_type enum ('CONTRADICTION','SCOPE_GAP','TONE_DIFF','UNSUPPORTED_CLAIM') not null, severity enum ('HIGH','LOW','MEDIUM') not null, primary key (id))
+2027-01-01T14:45:50.9854439Z Hibernate: create table document_chunks (chunk_index integer not null, page_number integer, token_estimate integer not null, created_at timestamp(6) with time zone not null, document_id char(36) not null, id char(36) not null, content MEDIUMTEXT not null, primary key (id))
+2027-01-01T14:45:50.9864698Z Hibernate: create table messages (created_at timestamp(6) with time zone not null, conversation_id char(36) not null, document_id char(36), id char(36) not null, idempotency_key char(64) unique, content MEDIUMTEXT not null, sender_type enum ('SYSTEM','USER') not null, task_category enum ('CODING','DOCUMENT','EDUCATION','GENERAL','REASONING','SUMMARIZATION','WRITING') not null, primary key (id))
+2027-01-01T14:45:50.9885579Z Hibernate: create table model_responses (estimated_cost_usd numeric(12,6), input_tokens integer, is_favorite boolean not null, latency_ms integer, output_tokens integer, round_number tinyint not null, created_at timestamp(6) with time zone not null, id char(36) not null, message_id char(36) not null, model_id char(36) not null, error_code varchar(60), response_text LONGTEXT, status enum ('CANCELLED','ERROR','PARTIAL','RATE_LIMITED','SUCCESS','TIMEOUT') not null, primary key (id))
+2027-01-01T14:45:50.9917255Z Hibernate: create table multi_agent_sessions (actual_cost_usd numeric(10,6), calls_executed integer not null, consensus_score numeric(5,2), duration_ms integer, estimated_cost_usd numeric(10,6), input_tokens_total integer not null, max_calls integer not null, max_duration_ms integer not null, max_rounds tinyint not null, output_tokens_total integer not null, quota_charged integer not null, quota_reserved integer not null, requested_agents tinyint not null, rounds_executed tinyint not null, token_budget integer not null, completed_at timestamp(6) with time zone, created_at timestamp(6) with time zone not null, started_at timestamp(6) with time zone, conversation_id char(36) not null, id char(36) not null, message_id char(36) not null, user_id char(36) not null, idempotency_key char(64), consensus_criteria_json JSON, error_summary TEXT, final_answer LONGTEXT, plan_json JSON not null, uncertainty_notes TEXT, cost_status enum ('ACTUAL','ESTIMATED','UNKNOWN') not null, status enum ('BUDGET_EXCEEDED','CANCELLED','COMPLETED','FAILED','PARTIAL','PLANNING','RUNNING','TIMEOUT') not null, strategy enum ('CONSENSUS','DEBATE','PARALLEL','RESEARCH_ASSISTED','SEQUENTIAL') not null, primary key (id))
+2027-01-01T14:45:50.9944585Z Hibernate: create table research_sources (retrieved_at timestamp(6) with time zone not null, conversation_id char(36), id char(36) not null, user_id char(36) not null, search_provider varchar(40) not null, source_title varchar(300) not null, query_text varchar(500) not null, source_url varchar(1024) not null, snippet TEXT, primary key (id))
+2027-01-01T14:45:50.9975227Z Hibernate: create table response_evaluations (created_at timestamp(6) with time zone not null, id char(36) not null, judge_model_id char(36) not null, message_id char(36) not null, consolidated_answer LONGTEXT not null, missing_info_json JSON, rubric_json JSON not null, similarities_json JSON, uncertainty_notes TEXT, evaluation_type enum ('COMPARISON','CONSENSUS','DEBATE_VERDICT','JUDGE') not null, primary key (id))
+2027-01-01T14:45:50.9984134Z Hibernate: create table roles (id tinyint generated by default as identity, created_at timestamp(6) with time zone not null, name varchar(50) not null unique, description varchar(255), primary key (id))
+2027-01-01T14:45:51.0011630Z Hibernate: create table subscriptions (daily_request_limit integer not null, created_at timestamp(6) with time zone not null, monthly_token_budget bigint not null, period_end timestamp(6) with time zone not null, period_start timestamp(6) with time zone not null, updated_at timestamp(6) with time zone not null, id char(36) not null, user_id char(36) not null unique, plan_tier enum ('FREE','PRO','TEAM') not null, status enum ('ACTIVE','CANCELLED','PAST_DUE') not null, primary key (id))
+2027-01-01T14:45:51.0034929Z Hibernate: create table uploaded_documents (created_at timestamp(6) with time zone not null, size_bytes bigint not null, id char(36) not null, user_id char(36) not null, sha256_checksum char(64) not null, mime_type varchar(120) not null, original_filename varchar(255) not null, storage_key varchar(255) not null unique, summary_text TEXT, extraction_status enum ('FAILED','PENDING','READY') not null, primary key (id))
+2027-01-01T14:45:51.0065375Z Hibernate: create table usage_logs (estimated_cost_usd numeric(12,6) not null, input_tokens integer not null, latency_ms integer, output_tokens integer not null, created_at timestamp(6) with time zone not null, id bigint generated by default as identity, model_id char(36), provider_id char(36) not null, user_id char(36) not null, error_summary varchar(255), outcome enum ('CANCELLED','ERROR','PARTIAL','QUOTA_BLOCKED','RATE_LIMITED','SUCCESS','TIMEOUT') not null, request_type enum ('ARENA','DEBATE','DOC_QA','HEALTH','JUDGE','MULTI_AGENT','RESEARCH') not null, primary key (id))
+2027-01-01T14:45:51.0075038Z Hibernate: create table user_monthly_token_usage (known_cost_usd numeric(12,6), "year_month" char(7) not null, input_tokens bigint not null, output_tokens bigint not null, updated_at timestamp(6) with time zone not null, user_id char(36) not null, primary key ("year_month", user_id))
+2027-01-01T14:45:51.0104853Z Hibernate: create table user_provider_settings (api_key_last4 char(4), daily_req_limit integer not null, is_enabled boolean not null, key_version smallint not null, updated_at timestamp(6) with time zone not null, key_iv varbinary(16), id char(36) not null, provider_id char(36) not null, user_id char(36) not null, custom_base_url varchar(255), encrypted_api_key TEXT, primary key (id), constraint uk_user_provider unique (user_id, provider_id))
+2027-01-01T14:45:51.0124029Z Hibernate: create table user_roles (role_id tinyint not null, user_id char(36) not null, primary key (role_id, user_id))
+2027-01-01T14:45:51.0156479Z Hibernate: create table users (deletion_attempts integer not null, email_verified boolean not null, created_at timestamp(6) with time zone not null, deleted_at timestamp(6) with time zone, deletion_requested_at timestamp(6) with time zone, last_login_at timestamp(6) with time zone, reset_expires_at timestamp(6) with time zone, updated_at timestamp(6) with time zone not null, id char(36) not null, auth_provider varchar(40), reset_token_hash char(64), password_hash varchar(100), full_name varchar(120) not null, firebase_uid varchar(128) unique, photo_url varchar(512), deletion_error varchar(255), email varchar(255) not null unique, account_status enum ('ACTIVE','DELETED','LOCKED') not null, deletion_status enum ('COMPLETED','FAILED','NONE','PENDING') not null, preferred_theme enum ('DARK','LIGHT','SYSTEM') not null, primary key (id))
+2027-01-01T14:45:51.0159220Z Hibernate: alter table if exists conversations add constraint FKpltqvfcbkql9svdqwh0hw4g1d foreign key (user_id) references users
+2027-01-01T14:45:51.0159996Z Hibernate: alter table if exists subscriptions add constraint FKhro52ohfqfbay9774bev0qinr foreign key (user_id) references users
+2027-01-01T14:45:51.0160897Z Hibernate: alter table if exists user_provider_settings add constraint FKoxyniakyig6y1874qutyu9nro foreign key (provider_id) references ai_providers
+2027-01-01T14:45:51.0165345Z Hibernate: alter table if exists user_provider_settings add constraint FK545lrx9g6an2oenvcymjqsoxx foreign key (user_id) references users
+2027-01-01T14:45:51.0166239Z Hibernate: alter table if exists user_roles add constraint FKh8ciramu9cc9q3qcqiv4ue8a6 foreign key (role_id) references roles
+2027-01-01T14:45:51.0167089Z Hibernate: alter table if exists user_roles add constraint FKhfh9dx7w3ubf1co1vdev94g3f foreign key (user_id) references users
+2027-01-01T14:45:51.0168051Z 2027-01-01T14:45:50.790Z INFO  [none] o.s.o.j.LocalContainerEntityManagerFactoryBean - Initialized JPA EntityManagerFactory for persistence unit 'default'
+2027-01-01T14:45:51.1256765Z 2027-01-01T14:45:51.119Z INFO  [none] a.n.s.QuotaServiceConcurrencyTest - Started QuotaServiceConcurrencyTest in 0.663 seconds (process running for 45.462)
+2027-01-01T14:45:51.2074741Z Hibernate: select duq1_0.day_key,duq1_0.user_id,duq1_0.limit_count,duq1_0.updated_at,duq1_0.used_count from daily_user_quotas duq1_0 where (duq1_0.day_key,duq1_0.user_id) in ((?,?))
+2027-01-01T14:45:51.2093971Z Hibernate: insert into daily_user_quotas (limit_count,updated_at,used_count,day_key,user_id) values (?,?,?,?,?)
+2027-01-01T14:45:51.2114442Z Hibernate: update daily_user_quotas duq1_0 set used_count=(duq1_0.used_count+1),updated_at=? where duq1_0.user_id=? and duq1_0.day_key=? and (duq1_0.used_count+1)<=duq1_0.limit_count
+2027-01-01T14:45:51.2134141Z Hibernate: update daily_user_quotas duq1_0 set used_count=(duq1_0.used_count+1),updated_at=? where duq1_0.user_id=? and duq1_0.day_key=? and (duq1_0.used_count+1)<=duq1_0.limit_count
+2027-01-01T14:45:51.2134938Z Hibernate: update daily_user_quotas duq1_0 set used_count=(duq1_0.used_count+1),updated_at=? where duq1_0.user_id=? and duq1_0.day_key=? and (duq1_0.used_count+1)<=duq1_0.limit_count
+2027-01-01T14:45:51.2135871Z Hibernate: update daily_user_quotas duq1_0 set used_count=(duq1_0.used_count+1),updated_at=? where duq1_0.user_id=? and duq1_0.day_key=? and (duq1_0.used_count+1)<=duq1_0.limit_count
+2027-01-01T14:45:51.2136615Z Hibernate: update daily_user_quotas duq1_0 set used_count=(duq1_0.used_count+1),updated_at=? where duq1_0.user_id=? and duq1_0.day_key=? and (duq1_0.used_count+1)<=duq1_0.limit_count
+2027-01-01T14:45:51.2137340Z Hibernate: update daily_user_quotas duq1_0 set used_count=(duq1_0.used_count+1),updated_at=? where duq1_0.user_id=? and duq1_0.day_key=? and (duq1_0.used_count+1)<=duq1_0.limit_count
+2027-01-01T14:45:51.2138062Z Hibernate: update daily_user_quotas duq1_0 set used_count=(duq1_0.used_count+1),updated_at=? where duq1_0.user_id=? and duq1_0.day_key=? and (duq1_0.used_count+1)<=duq1_0.limit_count
+2027-01-01T14:45:51.2138793Z Hibernate: update daily_user_quotas duq1_0 set used_count=(duq1_0.used_count+1),updated_at=? where duq1_0.user_id=? and duq1_0.day_key=? and (duq1_0.used_count+1)<=duq1_0.limit_count
+2027-01-01T14:45:51.2139525Z Hibernate: update daily_user_quotas duq1_0 set used_count=(duq1_0.used_count+1),updated_at=? where duq1_0.user_id=? and duq1_0.day_key=? and (duq1_0.used_count+1)<=duq1_0.limit_count
+2027-01-01T14:45:51.2140248Z Hibernate: update daily_user_quotas duq1_0 set used_count=(duq1_0.used_count+1),updated_at=? where duq1_0.user_id=? and duq1_0.day_key=? and (duq1_0.used_count+1)<=duq1_0.limit_count
+2027-01-01T14:45:51.2140965Z Hibernate: update daily_user_quotas duq1_0 set used_count=(duq1_0.used_count+1),updated_at=? where duq1_0.user_id=? and duq1_0.day_key=? and (duq1_0.used_count+1)<=duq1_0.limit_count
+2027-01-01T14:45:51.2141685Z Hibernate: update daily_user_quotas duq1_0 set used_count=(duq1_0.used_count+1),updated_at=? where duq1_0.user_id=? and duq1_0.day_key=? and (duq1_0.used_count+1)<=duq1_0.limit_count
+2027-01-01T14:45:51.2142412Z Hibernate: update daily_user_quotas duq1_0 set used_count=(duq1_0.used_count+1),updated_at=? where duq1_0.user_id=? and duq1_0.day_key=? and (duq1_0.used_count+1)<=duq1_0.limit_count
+2027-01-01T14:45:51.2143138Z Hibernate: update daily_user_quotas duq1_0 set used_count=(duq1_0.used_count+1),updated_at=? where duq1_0.user_id=? and duq1_0.day_key=? and (duq1_0.used_count+1)<=duq1_0.limit_count
+2027-01-01T14:45:51.2144031Z Hibernate: update daily_user_quotas duq1_0 set used_count=(duq1_0.used_count+1),updated_at=? where duq1_0.user_id=? and duq1_0.day_key=? and (duq1_0.used_count+1)<=duq1_0.limit_count
+2027-01-01T14:45:51.2144779Z Hibernate: update daily_user_quotas duq1_0 set used_count=(duq1_0.used_count+1),updated_at=? where duq1_0.user_id=? and duq1_0.day_key=? and (duq1_0.used_count+1)<=duq1_0.limit_count
+2027-01-01T14:45:51.2145516Z Hibernate: update daily_user_quotas duq1_0 set used_count=(duq1_0.used_count+1),updated_at=? where duq1_0.user_id=? and duq1_0.day_key=? and (duq1_0.used_count+1)<=duq1_0.limit_count
+2027-01-01T14:45:51.2146249Z Hibernate: update daily_user_quotas duq1_0 set used_count=(duq1_0.used_count+1),updated_at=? where duq1_0.user_id=? and duq1_0.day_key=? and (duq1_0.used_count+1)<=duq1_0.limit_count
+2027-01-01T14:45:51.2147134Z Hibernate: update daily_user_quotas duq1_0 set used_count=(duq1_0.used_count+1),updated_at=? where duq1_0.user_id=? and duq1_0.day_key=? and (duq1_0.used_count+1)<=duq1_0.limit_count
+2027-01-01T14:45:51.2148069Z Hibernate: update daily_user_quotas duq1_0 set used_count=(duq1_0.used_count+1),updated_at=? where duq1_0.user_id=? and duq1_0.day_key=? and (duq1_0.used_count+1)<=duq1_0.limit_count
+2027-01-01T14:45:51.2148802Z Hibernate: select duq1_0.day_key,duq1_0.user_id,duq1_0.limit_count,duq1_0.updated_at,duq1_0.used_count from daily_user_quotas duq1_0 where duq1_0.user_id=? and duq1_0.day_key=?
+2027-01-01T14:45:51.2149464Z [INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.758 s -- in ai.nexora.service.QuotaServiceConcurrencyTest
+2027-01-01T14:45:51.2149916Z [INFO] Running ai.nexora.service.ConversationPersistenceServiceTest
+2027-01-01T14:45:51.4955353Z [INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.264 s -- in ai.nexora.service.ConversationPersistenceServiceTest
+2027-01-01T14:45:51.5744637Z [INFO] 
+2027-01-01T14:45:51.5744921Z [INFO] Results:
+2027-01-01T14:45:51.5745158Z [INFO] 
+2027-01-01T14:45:51.5745333Z [ERROR] Errors: 
+2027-01-01T14:45:51.5746443Z [ERROR]   MultiAgentLimitsAndCostTest.planBuilderValidatesPhase52ScopeAndHardLimitsAndMarksUnknownCost:191 » Api Unsupported agentCount 6. Supported values: [2, 4]
+2027-01-01T14:45:51.5747111Z [INFO] 
+2027-01-01T14:45:51.5747344Z [ERROR] Tests run: 115, Failures: 0, Errors: 1, Skipped: 0
+2027-01-01T14:45:51.5747674Z [INFO] 
+2027-01-01T14:45:51.5771124Z [INFO] ------------------------------------------------------------------------
+2027-01-01T14:45:51.5771352Z [INFO] BUILD FAILURE
+2027-01-01T14:45:51.5771537Z [INFO] ------------------------------------------------------------------------
+2027-01-01T14:45:51.5780820Z [INFO] Total time:  50.557 s
+2027-01-01T14:45:51.5782658Z [INFO] Finished at: 2027-01-01T14:45:51Z
+2027-01-01T14:45:51.5783058Z [INFO] ------------------------------------------------------------------------
+2027-01-01T14:45:51.5788566Z [ERROR] Failed to execute goal org.apache.maven.plugins:maven-surefire-plugin:3.2.5:test (default-test) on project nexora-backend: 
+2027-01-01T14:45:51.5789092Z [ERROR] 
+2027-01-01T14:45:51.5789539Z [ERROR] Please refer to /home/runner/work/NEXORA-AI/NEXORA-AI/nexora-backend/target/surefire-reports for the individual test results.
+2027-01-01T14:45:51.5790192Z [ERROR] Please refer to dump files (if any exist) [date].dump, [date]-jvmRun[N].dump and [date].dumpstream.
+2027-01-01T14:45:51.5790593Z [ERROR] -> [Help 1]
+2027-01-01T14:45:51.5790778Z [ERROR] 
+2027-01-01T14:45:51.5791054Z [ERROR] To see the full stack trace of the errors, re-run Maven with the -e switch.
+2027-01-01T14:45:51.5791467Z [ERROR] Re-run Maven using the -X switch to enable full debug logging.
+2027-01-01T14:45:51.5791773Z [ERROR] 
+2027-01-01T14:45:51.5792128Z [ERROR] For more information about the errors and possible solutions, please read the following articles:
+2027-01-01T14:45:51.5792536Z [ERROR] [Help 1] http://cwiki.apache.org/confluence/display/MAVEN/MojoFailureException
+2027-01-01T14:45:51.6304440Z ##[error]Process completed with exit code 1.
+2027-01-01T14:45:51.6354106Z ##[group]Run actions/upload-artifact@v4
+2027-01-01T14:45:51.6354296Z with:
+2027-01-01T14:45:51.6354429Z   name: maven-surefire-reports
+2027-01-01T14:45:51.6354608Z   path: nexora-backend/target/surefire-reports/**
+2027-01-01T14:45:51.6354792Z   if-no-files-found: warn
+2027-01-01T14:45:51.6354942Z   compression-level: 6
+2027-01-01T14:45:51.6355078Z   overwrite: false
+2027-01-01T14:45:51.6355212Z   include-hidden-files: false
+2027-01-01T14:45:51.6355354Z env:
+2027-01-01T14:45:51.6355537Z   JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/21.0.13-2/x64
+2027-01-01T14:45:51.6355828Z   JAVA_HOME_21_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/21.0.13-2/x64
+2027-01-01T14:45:51.6356050Z ##[endgroup]
+2027-01-01T14:45:51.7571238Z (node:3444) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+2027-01-01T14:45:51.7571717Z (Use `node --trace-deprecation ...` to show where the warning was created)
+2027-01-01T14:45:51.7662976Z With the provided path, there will be 56 files uploaded
+2027-01-01T14:45:51.7666667Z Artifact name is valid!
+2027-01-01T14:45:51.7666999Z Root directory input is valid!
+2027-01-01T14:45:52.0480854Z Beginning upload of artifact content to blob storage
+2027-01-01T14:45:52.1038147Z (node:3444) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.
+2027-01-01T14:45:52.3763829Z Uploaded bytes 211451
+2027-01-01T14:45:52.4234716Z Finished uploading artifact content to blob storage!
+2027-01-01T14:45:52.4235286Z SHA256 digest of uploaded artifact zip is 9420a0dd892a9cb1c92c0082765f0548e3026356f5b8defceb6ad41e7e899ecc
+2027-01-01T14:45:52.4236226Z Finalizing artifact upload
+2027-01-01T14:45:52.7385813Z Artifact maven-surefire-reports.zip successfully finalized. Artifact ID 18406673901
+2027-01-01T14:45:52.7386389Z Artifact maven-surefire-reports has been successfully uploaded! Final size is 211451 bytes. Artifact ID is 18406673901
+2027-01-01T14:45:52.7391561Z Artifact download URL: https://github.com/rudraprasadjena123/NEXORA-AI/actions/runs/53153740612/artifacts/18406673901
+2027-01-01T14:45:52.7570035Z Post job cleanup.
+2027-01-01T14:45:52.8509121Z (node:3456) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+2027-01-01T14:45:52.8509566Z (Use `node --trace-deprecation ...` to show where the warning was created)
+2027-01-01T14:45:52.8643009Z Post job cleanup.
+2027-01-01T14:45:52.9299602Z [command]/usr/bin/git version
+2027-01-01T14:45:52.9336692Z git version 2.56.1
+2027-01-01T14:45:52.9361303Z Temporarily overriding HOME='/home/runner/work/_temp/c5f02a9c-911c-4742-8638-047d8a60399a' before making global git config changes
+2027-01-01T14:45:52.9362087Z Adding repository directory to the temporary git global config as a safe directory
+2027-01-01T14:45:52.9365444Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/NEXORA-AI/NEXORA-AI
+2027-01-01T14:45:52.9406174Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2027-01-01T14:45:52.9441656Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2027-01-01T14:45:52.9817266Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2027-01-01T14:45:52.9844638Z http.https://github.com/.extraheader
+2027-01-01T14:45:52.9864164Z [command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader
+2027-01-01T14:45:52.9922854Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2027-01-01T14:45:53.0259979Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2027-01-01T14:45:53.0299906Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2027-01-01T14:45:53.0683808Z Cleaning up orphan processes
+2027-01-01T14:45:53.1008385Z ##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4, actions/setup-java@v4, actions/upload-artifact@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/

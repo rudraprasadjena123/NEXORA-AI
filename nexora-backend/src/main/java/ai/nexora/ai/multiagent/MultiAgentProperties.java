@@ -19,7 +19,7 @@ public class MultiAgentProperties {
     public static final int ABSOLUTE_MAX_OUTPUT_TOKENS_PER_AGENT = 4_096;
     public static final long ABSOLUTE_MAX_SESSION_DURATION_MS = 300_000L;
 
-    private int maxTotalCalls = 10;
+    private int maxTotalCalls = 12;
     private int maxRounds = 2;
     private int maxSessionTokens = 24_000;
     private int maxOutputTokensPerAgent = 2_048;
@@ -31,7 +31,7 @@ public class MultiAgentProperties {
     private int maxFallbacksPerSlot = 1;
     private int minPrimarySuccessForPartial = 1;
     private long defaultMonthlyTokenBudget = 500_000L;
-    private Set<Integer> supportedAgentCounts = Set.of(2, 4);
+    private Set<Integer> supportedAgentCounts = Set.of(2, 4, 6, 8);
 
     public static MultiAgentProperties defaults() {
         return new MultiAgentProperties();
