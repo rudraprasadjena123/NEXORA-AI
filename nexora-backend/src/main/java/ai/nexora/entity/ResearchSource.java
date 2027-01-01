@@ -1,6 +1,8 @@
 package ai.nexora.entity;
 
 import jakarta.persistence.*;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -9,12 +11,15 @@ import java.util.UUID;
 public class ResearchSource {
 
     @Id
+    @JdbcTypeCode(SqlTypes.CHAR)
     @Column(name = "id", length = 36, nullable = false, updatable = false)
     private String id;
 
+    @JdbcTypeCode(SqlTypes.CHAR)
     @Column(name = "user_id", length = 36, nullable = false)
     private String userId;
 
+    @JdbcTypeCode(SqlTypes.CHAR)
     @Column(name = "conversation_id", length = 36)
     private String conversationId;
 

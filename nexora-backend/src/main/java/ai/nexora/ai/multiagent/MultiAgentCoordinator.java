@@ -286,10 +286,6 @@ public class MultiAgentCoordinator {
                 safeListener.accept(new MultiAgentEvent.StageCompleted(
                         sessionId, stage.stageIndex(), stage.stageName(), stageMs));
 
-                if (cancelToken.isCancelled()) {
-                    stoppedByCancel = true;
-                    break;
-                }
                 if (guard.isDeadlineExceeded()) {
                     stoppedByTimeout = true;
                     break;

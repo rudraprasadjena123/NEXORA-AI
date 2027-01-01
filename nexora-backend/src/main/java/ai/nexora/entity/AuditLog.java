@@ -1,6 +1,8 @@
 package ai.nexora.entity;
 
 import jakarta.persistence.*;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 import java.time.Instant;
 
 @Entity
@@ -13,6 +15,7 @@ public class AuditLog {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @JdbcTypeCode(SqlTypes.CHAR)
     @Column(name = "user_id", length = 36)
     private String userId;
 
@@ -26,6 +29,7 @@ public class AuditLog {
     @Column(name = "outcome", nullable = false)
     private Outcome outcome;
 
+    @JdbcTypeCode(SqlTypes.CHAR)
     @Column(name = "ip_hash", length = 64)
     private String ipHash;
 

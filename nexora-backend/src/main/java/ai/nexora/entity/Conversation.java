@@ -1,6 +1,8 @@
 package ai.nexora.entity;
 
 import jakarta.persistence.*;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -11,6 +13,7 @@ public class Conversation {
     public enum Mode { ARENA, COMPARISON, DEBATE, DOCUMENT_QA, MULTI_AGENT }
 
     @Id
+    @JdbcTypeCode(SqlTypes.CHAR)
     @Column(name = "id", length = 36, nullable = false, updatable = false)
     private String id;
 

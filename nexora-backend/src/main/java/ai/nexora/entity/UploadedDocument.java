@@ -1,6 +1,8 @@
 package ai.nexora.entity;
 
 import jakarta.persistence.*;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -11,9 +13,11 @@ public class UploadedDocument {
     public enum ExtractionStatus { PENDING, READY, FAILED }
 
     @Id
+    @JdbcTypeCode(SqlTypes.CHAR)
     @Column(name = "id", length = 36, nullable = false, updatable = false)
     private String id;
 
+    @JdbcTypeCode(SqlTypes.CHAR)
     @Column(name = "user_id", length = 36, nullable = false)
     private String userId;
 
@@ -29,6 +33,7 @@ public class UploadedDocument {
     @Column(name = "size_bytes", nullable = false)
     private long sizeBytes;
 
+    @JdbcTypeCode(SqlTypes.CHAR)
     @Column(name = "sha256_checksum", nullable = false, length = 64)
     private String sha256Checksum;
 

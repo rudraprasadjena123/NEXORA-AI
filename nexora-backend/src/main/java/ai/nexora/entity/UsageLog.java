@@ -1,6 +1,8 @@
 package ai.nexora.entity;
 
 import jakarta.persistence.*;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 import java.math.BigDecimal;
 import java.time.Instant;
 
@@ -15,12 +17,15 @@ public class UsageLog {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @JdbcTypeCode(SqlTypes.CHAR)
     @Column(name = "user_id", length = 36, nullable = false)
     private String userId;
 
+    @JdbcTypeCode(SqlTypes.CHAR)
     @Column(name = "provider_id", length = 36, nullable = false)
     private String providerId;
 
+    @JdbcTypeCode(SqlTypes.CHAR)
     @Column(name = "model_id", length = 36)
     private String modelId;
 

@@ -1,6 +1,8 @@
 package ai.nexora.entity;
 
 import jakarta.persistence.*;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -10,6 +12,7 @@ import java.util.UUID;
 public class UserProviderSetting {
 
     @Id
+    @JdbcTypeCode(SqlTypes.CHAR)
     @Column(name = "id", length = 36, nullable = false, updatable = false)
     private String id;
 
@@ -31,6 +34,7 @@ public class UserProviderSetting {
     @Column(name = "key_version", nullable = false)
     private int keyVersion = 1;
 
+    @JdbcTypeCode(SqlTypes.CHAR)
     @Column(name = "api_key_last4", length = 4)
     private String apiKeyLast4;
 

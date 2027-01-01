@@ -134,17 +134,25 @@ class MultiAgentCoordinatorTest {
         assertFalse(token.isCancelled());
         assertTrue(registry.cancel("owner-a", "sess-1"));
         assertTrue(token.isCancelled());
+        // Cancellation is idempotent for the owner
+        assertTrue(registry.cancel("owner-a", "sess-1"));
+        assertTrue(token.isCancelled());
 
-        // Mid-debate cancellation stops Round 2 before launching Round 2 provider calls
+        // Mid-debate cancellation (after both Round 1 providers have started) stops Round 2 completely
         AtomicInteger calls = new AtomicInteger();
+        java.util.concurrent.CountDownLatch bothRound1Started = new java.util.concurrent.CountDownLatch(2);
         CancellationToken runToken = new CancellationToken();
         AIProvider p1 = stubProvider("p1", "m1", req -> {
             calls.incrementAndGet();
+            bothRound1Started.countDown();
+            awaitLatch(bothRound1Started);
             runToken.cancel();
             return new ProviderResponse("p1", req.modelCode(), "SUCCESS", "Round 1 text", null, null, 5L, 20, 15);
         });
         AIProvider p2 = stubProvider("p2", "m2", req -> {
             calls.incrementAndGet();
+            bothRound1Started.countDown();
+            awaitLatch(bothRound1Started);
             return new ProviderResponse("p2", req.modelCode(), "SUCCESS", "Round 1 other", null, null, 5L, 20, 15);
         });
 
@@ -159,8 +167,57 @@ class MultiAgentCoordinatorTest {
         assertEquals(MultiAgentSession.Status.CANCELLED, result.status());
         assertEquals(2, calls.get(), "Round 2 must be cancelled and never call providers.");
         assertEquals(2, result.quotaCharged());
+        // Both Round 2 slots must be recorded consistently with CANCELLED status
+        List<AgentExecution> round2Execs = result.executions().stream()
+                .filter(e -> e.getRoundNumber() == 2)
+                .toList();
+        assertEquals(2, round2Execs.size(), "Skipped Round 2 slots must be persisted as CANCELLED.");
+        assertTrue(round2Execs.stream().allMatch(e -> e.getStatus() == AgentExecution.Status.CANCELLED));
         verify(h.quotaService).reserveQuota("owner-a", 4);
         h.router.shutdown();
+    }
+
+    @Test
+    void cancellationBeforeStartPreventsProviderInvocationAndRecordsCancelledSlot() {
+        AtomicInteger calls = new AtomicInteger();
+        CancellationToken alreadyCancelled = new CancellationToken();
+        alreadyCancelled.cancel();
+
+        AIProvider p1 = stubProvider("p1", "m1", req -> {
+            calls.incrementAndGet();
+            return new ProviderResponse("p1", req.modelCode(), "SUCCESS", "should not run", null, null, 5L, 10, 10);
+        });
+        AIProvider p2 = stubProvider("p2", "m2", req -> {
+            calls.incrementAndGet();
+            return new ProviderResponse("p2", req.modelCode(), "SUCCESS", "should not run", null, null, 5L, 10, 10);
+        });
+
+        Harness h = buildHarness(List.of(p1, p2), 0);
+        MultiAgentCoordinator.ExecutionResult result = h.coordinator.execute(
+                new ExecutionPrincipal("owner-a", null, null),
+                new MultiAgentRequest("Debate topic", ExecutionStrategy.DEBATE, 2,
+                        null, null, false, List.of(), null, null),
+                alreadyCancelled,
+                null);
+
+        assertEquals(MultiAgentSession.Status.CANCELLED, result.status());
+        assertEquals(0, calls.get(), "No provider call may start after cancellation.");
+        assertEquals(0, result.callsExecuted());
+        assertEquals(0, result.quotaCharged());
+        assertFalse(result.executions().isEmpty());
+        assertTrue(result.executions().stream().allMatch(e -> e.getStatus() == AgentExecution.Status.CANCELLED));
+        h.router.shutdown();
+    }
+
+    private static void awaitLatch(java.util.concurrent.CountDownLatch latch) {
+        try {
+            if (!latch.await(5, java.util.concurrent.TimeUnit.SECONDS)) {
+                throw new IllegalStateException("Timed out waiting for parallel Round 1 providers to start.");
+            }
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Interrupted while synchronizing Round 1 start.", ex);
+        }
     }
 
     private Harness buildHarness(List<AIProvider> providers, int maxFallbacks) {

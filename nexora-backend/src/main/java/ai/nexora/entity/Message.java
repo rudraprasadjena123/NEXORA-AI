@@ -1,6 +1,8 @@
 package ai.nexora.entity;
 
 import jakarta.persistence.*;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -12,9 +14,11 @@ public class Message {
     public enum TaskCategory { GENERAL, CODING, EDUCATION, WRITING, SUMMARIZATION, REASONING, DOCUMENT }
 
     @Id
+    @JdbcTypeCode(SqlTypes.CHAR)
     @Column(name = "id", length = 36, nullable = false, updatable = false)
     private String id;
 
+    @JdbcTypeCode(SqlTypes.CHAR)
     @Column(name = "conversation_id", length = 36, nullable = false)
     private String conversationId;
 
@@ -29,9 +33,11 @@ public class Message {
     @Column(name = "content", nullable = false, columnDefinition = "MEDIUMTEXT")
     private String content;
 
+    @JdbcTypeCode(SqlTypes.CHAR)
     @Column(name = "document_id", length = 36)
     private String documentId;
 
+    @JdbcTypeCode(SqlTypes.CHAR)
     @Column(name = "idempotency_key", length = 64, unique = true)
     private String idempotencyKey;
 

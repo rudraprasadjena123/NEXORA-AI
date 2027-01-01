@@ -1,6 +1,8 @@
 package ai.nexora.entity;
 
 import jakarta.persistence.*;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 import java.time.Instant;
 import java.util.HashSet;
 import java.util.Set;
@@ -15,6 +17,7 @@ public class User {
     public enum DeletionStatus { NONE, PENDING, COMPLETED, FAILED }
 
     @Id
+    @JdbcTypeCode(SqlTypes.CHAR)
     @Column(name = "id", length = 36, nullable = false, updatable = false)
     private String id;
 
@@ -47,6 +50,7 @@ public class User {
     @Column(name = "preferred_theme", nullable = false)
     private ThemePreference preferredTheme = ThemePreference.SYSTEM;
 
+    @JdbcTypeCode(SqlTypes.CHAR)
     @Column(name = "reset_token_hash", length = 64)
     private String resetTokenHash;
 

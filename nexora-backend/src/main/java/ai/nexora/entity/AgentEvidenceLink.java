@@ -1,6 +1,8 @@
 package ai.nexora.entity;
 
 import jakarta.persistence.*;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -11,12 +13,15 @@ public class AgentEvidenceLink {
     public enum SourceType { RESEARCH_SOURCE, DOCUMENT_CHUNK, AGENT_EXECUTION }
 
     @Id
+    @JdbcTypeCode(SqlTypes.CHAR)
     @Column(name = "id", length = 36, nullable = false, updatable = false)
     private String id;
 
+    @JdbcTypeCode(SqlTypes.CHAR)
     @Column(name = "session_id", length = 36, nullable = false)
     private String sessionId;
 
+    @JdbcTypeCode(SqlTypes.CHAR)
     @Column(name = "agent_execution_id", length = 36)
     private String agentExecutionId;
 

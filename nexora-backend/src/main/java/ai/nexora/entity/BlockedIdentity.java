@@ -1,6 +1,8 @@
 package ai.nexora.entity;
 
 import jakarta.persistence.*;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 import java.time.Instant;
 
 /**
@@ -19,6 +21,7 @@ public class BlockedIdentity {
     @Column(name = "firebase_uid", length = 128, nullable = false, updatable = false)
     private String firebaseUid;
 
+    @JdbcTypeCode(SqlTypes.CHAR)
     @Column(name = "user_id", length = 36)
     private String userId;
 

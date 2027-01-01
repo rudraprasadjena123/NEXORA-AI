@@ -1,6 +1,8 @@
 package ai.nexora.entity;
 
 import jakarta.persistence.*;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -12,9 +14,11 @@ public class Disagreement {
     public enum DisagreementType { CONTRADICTION, UNSUPPORTED_CLAIM, SCOPE_GAP, TONE_DIFF }
 
     @Id
+    @JdbcTypeCode(SqlTypes.CHAR)
     @Column(name = "id", length = 36, nullable = false, updatable = false)
     private String id;
 
+    @JdbcTypeCode(SqlTypes.CHAR)
     @Column(name = "evaluation_id", length = 36, nullable = false)
     private String evaluationId;
 
@@ -29,9 +33,11 @@ public class Disagreement {
     @Column(name = "disagreement_type", nullable = false)
     private DisagreementType disagreementType;
 
+    @JdbcTypeCode(SqlTypes.CHAR)
     @Column(name = "model_a_response_id", length = 36)
     private String modelAResponseId;
 
+    @JdbcTypeCode(SqlTypes.CHAR)
     @Column(name = "model_b_response_id", length = 36)
     private String modelBResponseId;
 

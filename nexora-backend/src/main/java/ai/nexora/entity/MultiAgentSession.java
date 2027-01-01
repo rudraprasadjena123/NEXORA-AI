@@ -1,6 +1,8 @@
 package ai.nexora.entity;
 
 import jakarta.persistence.*;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
@@ -18,18 +20,23 @@ public class MultiAgentSession {
     public enum CostStatus { UNKNOWN, ESTIMATED, ACTUAL }
 
     @Id
+    @JdbcTypeCode(SqlTypes.CHAR)
     @Column(name = "id", length = 36, nullable = false, updatable = false)
     private String id;
 
+    @JdbcTypeCode(SqlTypes.CHAR)
     @Column(name = "conversation_id", length = 36, nullable = false)
     private String conversationId;
 
+    @JdbcTypeCode(SqlTypes.CHAR)
     @Column(name = "message_id", length = 36, nullable = false)
     private String messageId;
 
+    @JdbcTypeCode(SqlTypes.CHAR)
     @Column(name = "user_id", length = 36, nullable = false)
     private String userId;
 
+    @JdbcTypeCode(SqlTypes.CHAR)
     @Column(name = "idempotency_key", length = 64)
     private String idempotencyKey;
 

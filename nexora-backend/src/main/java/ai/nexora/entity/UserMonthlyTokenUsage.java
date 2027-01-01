@@ -1,6 +1,8 @@
 package ai.nexora.entity;
 
 import jakarta.persistence.*;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 import java.io.Serializable;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -35,10 +37,12 @@ public class UserMonthlyTokenUsage {
     }
 
     @Id
+    @JdbcTypeCode(SqlTypes.CHAR)
     @Column(name = "user_id", length = 36, nullable = false)
     private String userId;
 
     @Id
+    @JdbcTypeCode(SqlTypes.CHAR)
     @Column(name = "`year_month`", length = 7, nullable = false)
     private String yearMonth;
 

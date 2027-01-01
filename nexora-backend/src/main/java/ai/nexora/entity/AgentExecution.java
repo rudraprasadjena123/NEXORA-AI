@@ -1,6 +1,8 @@
 package ai.nexora.entity;
 
 import jakarta.persistence.*;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
@@ -14,12 +16,15 @@ public class AgentExecution {
     }
 
     @Id
+    @JdbcTypeCode(SqlTypes.CHAR)
     @Column(name = "id", length = 36, nullable = false, updatable = false)
     private String id;
 
+    @JdbcTypeCode(SqlTypes.CHAR)
     @Column(name = "session_id", length = 36, nullable = false)
     private String sessionId;
 
+    @JdbcTypeCode(SqlTypes.CHAR)
     @Column(name = "parent_execution_id", length = 36)
     private String parentExecutionId;
 
@@ -48,6 +53,7 @@ public class AgentExecution {
     @Column(name = "system_prompt_version", length = 32, nullable = false)
     private String systemPromptVersion;
 
+    @JdbcTypeCode(SqlTypes.CHAR)
     @Column(name = "input_summary_hash", length = 64, nullable = false)
     private String inputSummaryHash;
 
