@@ -3,16 +3,19 @@ import { SERVER_PLANS } from './plans';
 
 export interface RazorpayOrderRecord {
   orderId: string;
+  ownerUid?: string;
   amountPaise: number;
   currency: 'INR';
   receipt: string;
-  status: 'created' | 'paid';
+  status: 'created' | 'paid' | 'refunded' | 'cancelled';
   paymentId?: string;
   createdAt: number;
+  expiresAt: number;
 }
 
 const ORDER_TTL_MS = 2 * 60 * 60 * 1000; // 2 hours
 const MAX_TRACKED_ORDERS = 500;
+const MAX_TRACKED_WEBHOOK_EVENTS = 2000;
 
 export type RazorpayKeyMode = 'unconfigured' | 'test' | 'live' | 'invalid-prefix';
 
@@ -130,10 +133,17 @@ export function verifyRazorpayWebhookSignature(
 export class RazorpayOrderStore {
   private orders = new Map<string, RazorpayOrderRecord>();
   private processedPayments = new Set<string>();
+  private paymentToOrder = new Map<string, string>();
+  private processedWebhookEvents = new Set<string>();
+  private readonly nowMs: () => number;
 
-  private pruneExpired(now = Date.now()) {
+  constructor(options: { nowMs?: () => number } = {}) {
+    this.nowMs = options.nowMs ?? (() => Date.now());
+  }
+
+  private pruneExpired(now = this.nowMs()) {
     for (const [id, record] of this.orders.entries()) {
-      if (record.status !== 'paid' && now - record.createdAt > ORDER_TTL_MS) {
+      if (record.status === 'created' && now > record.expiresAt) {
         this.orders.delete(id);
       }
     }
@@ -142,25 +152,35 @@ export class RazorpayOrderStore {
       if (!oldestKey) break;
       this.orders.delete(oldestKey);
     }
+    while (this.processedWebhookEvents.size > MAX_TRACKED_WEBHOOK_EVENTS) {
+      const oldestEvt = this.processedWebhookEvents.values().next().value;
+      if (!oldestEvt) break;
+      this.processedWebhookEvents.delete(oldestEvt);
+    }
   }
 
   registerOrder(order: {
     orderId: string;
+    ownerUid?: string;
     amountPaise: number;
     currency: string;
     receipt: string;
+    ttlMs?: number;
   }): RazorpayOrderRecord {
-    this.pruneExpired();
+    const now = this.nowMs();
+    this.pruneExpired(now);
     if (order.amountPaise !== SERVER_PLANS.PRO.amountPaise || order.currency !== 'INR') {
       throw new Error('INVALID_ORDER_AMOUNT');
     }
     const record: RazorpayOrderRecord = {
       orderId: order.orderId,
+      ...(order.ownerUid ? { ownerUid: order.ownerUid } : {}),
       amountPaise: SERVER_PLANS.PRO.amountPaise,
       currency: 'INR',
       receipt: order.receipt,
       status: 'created',
-      createdAt: Date.now(),
+      createdAt: now,
+      expiresAt: now + (order.ttlMs ?? ORDER_TTL_MS),
     };
     this.orders.set(order.orderId, record);
     return record;
@@ -171,14 +191,46 @@ export class RazorpayOrderStore {
     return this.orders.get(orderId);
   }
 
+  findOrderByPaymentId(paymentId: string): RazorpayOrderRecord | undefined {
+    const orderId = this.paymentToOrder.get(paymentId);
+    if (!orderId) return undefined;
+    return this.orders.get(orderId);
+  }
+
   isPaymentProcessed(paymentId: string): boolean {
     return this.processedPayments.has(paymentId);
   }
 
-  markOrderPaid(orderId: string, paymentId: string): { alreadyProcessed: boolean; order: RazorpayOrderRecord } {
+  hasProcessedWebhookEvent(eventKey: string): boolean {
+    return this.processedWebhookEvents.has(eventKey);
+  }
+
+  markWebhookEventProcessed(eventKey: string): boolean {
+    this.pruneExpired();
+    if (!eventKey) return false;
+    if (this.processedWebhookEvents.has(eventKey)) {
+      return true; // duplicate
+    }
+    this.processedWebhookEvents.add(eventKey);
+    return false;
+  }
+
+  markOrderPaid(
+    orderId: string,
+    paymentId: string,
+    actorUid?: string
+  ): { alreadyProcessed: boolean; order: RazorpayOrderRecord } {
+    this.pruneExpired();
     const order = this.orders.get(orderId);
     if (!order) {
       throw new Error('ORDER_NOT_FOUND');
+    }
+    if (order.ownerUid && actorUid && order.ownerUid !== actorUid) {
+      throw new Error('ORDER_OWNER_MISMATCH');
+    }
+    const existingOrderForPayment = this.paymentToOrder.get(paymentId);
+    if (existingOrderForPayment && existingOrderForPayment !== orderId) {
+      throw new Error('PAYMENT_ID_CONFLICT');
     }
     if (order.status === 'paid' || this.processedPayments.has(paymentId)) {
       return { alreadyProcessed: true, order };
@@ -186,6 +238,14 @@ export class RazorpayOrderStore {
     order.status = 'paid';
     order.paymentId = paymentId;
     this.processedPayments.add(paymentId);
+    this.paymentToOrder.set(paymentId, orderId);
     return { alreadyProcessed: false, order };
+  }
+
+  markOrderStatus(orderId: string, status: 'refunded' | 'cancelled'): RazorpayOrderRecord | undefined {
+    const order = this.orders.get(orderId);
+    if (!order) return undefined;
+    order.status = status;
+    return order;
   }
 }

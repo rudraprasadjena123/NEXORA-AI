@@ -865,7 +865,7 @@ export function ArenaView({
               }
             }}
             placeholder="Example: Compare the trade-offs of SQL vs NoSQL for storing chat history and evaluation rubrics in a SaaS app."
-            className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 p-3.5 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 resize-y"
+            className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 p-3.5 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-500 dark:placeholder:text-slate-400 resize-y"
           />
           {!result && !prompt.trim() && (
             <div className="flex flex-wrap items-center gap-2 pt-1">
@@ -1365,7 +1365,7 @@ export function ArenaView({
                         </div>
                         <p>{resp.errorMessage || 'Provider could not complete this request.'}</p>
                         {resp.errorCode && (
-                          <div className="font-mono text-[11px] text-slate-400">
+                          <div className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
                             Code: {resp.errorCode}
                           </div>
                         )}

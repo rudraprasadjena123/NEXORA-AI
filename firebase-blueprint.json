@@ -200,6 +200,151 @@
         "outputTokens",
         "createdAt"
       ]
+    },
+    "BillingState": {
+      "title": "BillingState",
+      "description": "Advisory owner-scoped billing metadata and monotonic one-time Demo Pro activation flag. Backend remains the sole authority for subscription status.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "demoUsed": {
+          "type": "boolean",
+          "description": "Monotonic flag; once true, cannot revert to false."
+        },
+        "demoActivatedAt": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "demoExpiresAt": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "lastKnownTier": {
+          "type": "string",
+          "enum": ["FREE", "PRO"]
+        },
+        "lastBillingMode": {
+          "type": "string",
+          "enum": ["free", "demo", "razorpay"]
+        },
+        "lastStatus": {
+          "type": "string",
+          "enum": ["FREE", "ACTIVE", "CANCELLED", "EXPIRED"]
+        },
+        "lastExpiresAt": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "lastReceiptSig": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-f0-9]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "demoUsed",
+        "lastKnownTier",
+        "lastBillingMode",
+        "lastStatus",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SubscriptionHistoryEvent": {
+      "title": "SubscriptionHistoryEvent",
+      "description": "Immutable append-only history log of Demo Pro and Razorpay subscription activations, renewals, cancellations, and expirations.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "eventType": {
+          "type": "string",
+          "enum": ["DEMO_ACTIVATED", "RAZORPAY_ACTIVATED", "RAZORPAY_RENEWED", "CANCELLED", "EXPIRED"]
+        },
+        "paymentMode": {
+          "type": "string",
+          "enum": ["DEMO", "RAZORPAY", "SYSTEM"]
+        },
+        "planTier": {
+          "type": "string",
+          "enum": ["FREE", "PRO"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["ACTIVE", "CANCELLED", "EXPIRED"]
+        },
+        "amountInr": {
+          "type": "number",
+          "enum": [0, 20]
+        },
+        "currency": {
+          "type": "string",
+          "enum": ["INR"]
+        },
+        "orderId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "paymentId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "activatedAt": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 40
+        },
+        "expiresAt": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "cancelledAt": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 280
+        },
+        "serverReceiptSig": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "eventType",
+        "paymentMode",
+        "planTier",
+        "status",
+        "amountInr",
+        "currency",
+        "activatedAt",
+        "serverReceiptSig",
+        "createdAt"
+      ]
     }
   },
   "firestore": {
@@ -220,6 +365,18 @@
         "$ref": "#/entities/UsageLog"
       },
       "description": "Append-only owner-only usage analytics log entries."
+    },
+    "/users/{userId}/billingState/{stateId}": {
+      "schema": {
+        "$ref": "#/entities/BillingState"
+      },
+      "description": "Owner-scoped monotonic Demo activation flag and advisory subscription metadata."
+    },
+    "/users/{userId}/subscriptionHistory/{eventId}": {
+      "schema": {
+        "$ref": "#/entities/SubscriptionHistoryEvent"
+      },
+      "description": "Immutable append-only history of Demo and Razorpay subscription events and expiration timestamps."
     }
   }
 }

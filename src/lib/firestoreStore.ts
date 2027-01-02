@@ -533,3 +533,161 @@ export async function deleteAllUserCloudData(uid: string): Promise<void> {
     handleFirestoreError(error, OperationType.DELETE, `users/${uid}`);
   }
 }
+
+export interface FirestoreBillingSyncInput {
+  billingState: {
+    ownerId: string;
+    demoUsed: boolean;
+    demoActivatedAt?: string;
+    demoExpiresAt?: string;
+    lastKnownTier: 'FREE' | 'PRO';
+    lastBillingMode: 'free' | 'demo' | 'razorpay';
+    lastStatus: 'FREE' | 'ACTIVE' | 'CANCELLED' | 'EXPIRED';
+    lastExpiresAt?: string;
+    lastReceiptSig?: string;
+  };
+  historyEvent: {
+    eventId: string;
+    ownerId: string;
+    eventType: 'DEMO_ACTIVATED' | 'RAZORPAY_ACTIVATED' | 'RAZORPAY_RENEWED' | 'CANCELLED' | 'EXPIRED';
+    paymentMode: 'DEMO' | 'RAZORPAY' | 'SYSTEM';
+    planTier: 'FREE' | 'PRO';
+    status: 'ACTIVE' | 'CANCELLED' | 'EXPIRED';
+    amountInr: number;
+    currency: 'INR';
+    orderId?: string;
+    paymentId?: string;
+    activatedAt: string;
+    expiresAt?: string;
+    cancelledAt?: string;
+    note?: string;
+    serverReceiptSig: string;
+  };
+}
+
+export interface StoredSubscriptionHistoryRecord {
+  eventId: string;
+  ownerId: string;
+  eventType: 'DEMO_ACTIVATED' | 'RAZORPAY_ACTIVATED' | 'RAZORPAY_RENEWED' | 'CANCELLED' | 'EXPIRED';
+  paymentMode: 'DEMO' | 'RAZORPAY' | 'SYSTEM';
+  planTier: 'FREE' | 'PRO';
+  status: 'ACTIVE' | 'CANCELLED' | 'EXPIRED';
+  amountInr: number;
+  currency: 'INR';
+  orderId?: string;
+  paymentId?: string;
+  activatedAt: string;
+  expiresAt?: string;
+  cancelledAt?: string;
+  note?: string;
+  serverReceiptSig: string;
+}
+
+export async function persistBillingSyncToFirestore(
+  uid: string,
+  syncPayload: FirestoreBillingSyncInput
+): Promise<void> {
+  if (!uid || syncPayload.billingState.ownerId !== uid || syncPayload.historyEvent.ownerId !== uid) {
+    return;
+  }
+  const safeEventId = sanitizeConvId(syncPayload.historyEvent.eventId);
+  const statePath = `users/${uid}/billingState/current`;
+  const historyPath = `users/${uid}/subscriptionHistory/${safeEventId}`;
+  try {
+    const stateRef = doc(db, 'users', uid, 'billingState', 'current');
+    const existingState = await getDoc(stateRef);
+    const prevDemoUsed = existingState.exists() && existingState.data().demoUsed === true;
+    const mergedDemoUsed = prevDemoUsed || syncPayload.billingState.demoUsed === true;
+
+    const stateDoc: Record<string, unknown> = {
+      ownerId: uid,
+      demoUsed: mergedDemoUsed,
+      lastKnownTier: syncPayload.billingState.lastKnownTier,
+      lastBillingMode: syncPayload.billingState.lastBillingMode,
+      lastStatus: syncPayload.billingState.lastStatus,
+      updatedAt: serverTimestamp(),
+    };
+    if (!existingState.exists()) {
+      stateDoc.createdAt = serverTimestamp();
+    }
+    if (syncPayload.billingState.demoActivatedAt) {
+      stateDoc.demoActivatedAt = clampStr(syncPayload.billingState.demoActivatedAt, 40);
+    }
+    if (syncPayload.billingState.demoExpiresAt) {
+      stateDoc.demoExpiresAt = clampStr(syncPayload.billingState.demoExpiresAt, 40);
+    }
+    if (syncPayload.billingState.lastExpiresAt) {
+      stateDoc.lastExpiresAt = clampStr(syncPayload.billingState.lastExpiresAt, 40);
+    }
+    if (syncPayload.billingState.lastReceiptSig && /^[a-f0-9]+$/i.test(syncPayload.billingState.lastReceiptSig)) {
+      stateDoc.lastReceiptSig = syncPayload.billingState.lastReceiptSig.toLowerCase().slice(0, 128);
+    }
+
+    const ev = syncPayload.historyEvent;
+    const historyDoc: Record<string, unknown> = {
+      ownerId: uid,
+      eventType: ev.eventType,
+      paymentMode: ev.paymentMode,
+      planTier: ev.planTier,
+      status: ev.status,
+      amountInr: ev.amountInr === 20 ? 20 : 0,
+      currency: 'INR',
+      activatedAt: clampStr(ev.activatedAt, 40, new Date().toISOString()),
+      serverReceiptSig: ev.serverReceiptSig.toLowerCase().slice(0, 64),
+      createdAt: serverTimestamp(),
+    };
+    if (ev.orderId) historyDoc.orderId = clampStr(ev.orderId, 128);
+    if (ev.paymentId) historyDoc.paymentId = clampStr(ev.paymentId, 128);
+    if (ev.expiresAt) historyDoc.expiresAt = clampStr(ev.expiresAt, 40);
+    if (ev.cancelledAt) historyDoc.cancelledAt = clampStr(ev.cancelledAt, 40);
+    if (ev.note) historyDoc.note = clampStr(ev.note, 280);
+
+    const batch = writeBatch(db);
+    if (existingState.exists()) {
+      batch.update(stateRef, stateDoc);
+    } else {
+      batch.set(stateRef, stateDoc);
+    }
+    batch.set(doc(db, 'users', uid, 'subscriptionHistory', safeEventId), historyDoc);
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `${statePath} | ${historyPath}`);
+  }
+}
+
+export async function listCloudSubscriptionHistory(
+  uid: string
+): Promise<StoredSubscriptionHistoryRecord[]> {
+  const path = `users/${uid}/subscriptionHistory`;
+  try {
+    const q = query(
+      collection(db, path),
+      where('ownerId', '==', uid),
+      orderBy('createdAt', 'desc'),
+      limit(25)
+    );
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => {
+      const data = d.data();
+      return {
+        eventId: d.id,
+        ownerId: String(data.ownerId ?? uid),
+        eventType: data.eventType as StoredSubscriptionHistoryRecord['eventType'],
+        paymentMode: data.paymentMode as StoredSubscriptionHistoryRecord['paymentMode'],
+        planTier: data.planTier as 'FREE' | 'PRO',
+        status: data.status as 'ACTIVE' | 'CANCELLED' | 'EXPIRED',
+        amountInr: Number(data.amountInr ?? 0),
+        currency: 'INR',
+        orderId: typeof data.orderId === 'string' ? data.orderId : undefined,
+        paymentId: typeof data.paymentId === 'string' ? data.paymentId : undefined,
+        activatedAt: String(data.activatedAt ?? timestampToIso(data.createdAt)),
+        expiresAt: typeof data.expiresAt === 'string' ? data.expiresAt : undefined,
+        cancelledAt: typeof data.cancelledAt === 'string' ? data.cancelledAt : undefined,
+        note: typeof data.note === 'string' ? data.note : undefined,
+        serverReceiptSig: String(data.serverReceiptSig ?? ''),
+      };
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}

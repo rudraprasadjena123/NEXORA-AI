@@ -251,12 +251,12 @@ function MermaidDiagramBlock({
           </pre>
         </div>
       ) : view === 'diagram' && loading ? (
-        <div className="p-6 flex items-center justify-center gap-2 text-xs text-slate-500">
-          <Loader2 className="w-4 h-4 animate-spin text-indigo-600" />
+        <div className="p-6 flex items-center justify-center gap-2 text-xs text-slate-600 dark:text-slate-400">
+          <Loader2 className="w-4 h-4 animate-spin text-indigo-600 dark:text-indigo-400" />
           <span>Drawing diagram...</span>
         </div>
       ) : view === 'diagram' && dataUrl ? (
-        <div className="p-4 bg-white overflow-x-auto flex justify-center">
+        <div className="p-4 bg-white dark:bg-slate-50 overflow-x-auto flex justify-center border-t border-slate-100 dark:border-slate-800">
           <img
             src={dataUrl}
             alt="Rendered Mermaid diagram"

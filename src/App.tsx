@@ -265,10 +265,13 @@ function NexoraAppShell() {
   const [cloudDailyLimit, setCloudDailyLimit] = useState<number>(getPlanDefinition('FREE').dailyRequestsLimit);
   const [planTier, setPlanTier] = useState<PlanTier>('FREE');
   const [billingMode, setBillingMode] = useState<string>('free');
+  const [subscriptionStatus, setSubscriptionStatus] = useState<'FREE' | 'ACTIVE' | 'CANCELLED' | 'EXPIRED'>('FREE');
+  const [demoUsed, setDemoUsed] = useState<boolean>(false);
   const [razorpayConfigured, setRazorpayConfigured] = useState(false);
   const [razorpayMode, setRazorpayMode] = useState<'unconfigured' | 'test' | 'live' | 'invalid-prefix'>('unconfigured');
   const [webhookConfigured, setWebhookConfigured] = useState(false);
   const [subscription, setSubscription] = useState<SubscriptionInfo | null>(null);
+  const [subscriptionHistory, setSubscriptionHistory] = useState<import('./lib/firestoreStore').StoredSubscriptionHistoryRecord[]>([]);
   const [upgradeModalOpen, setUpgradeModalOpen] = useState(false);
   const [mediaUsage, setMediaUsage] = useState<MediaUsageState>({
     ttsUsed: 0,
@@ -396,9 +399,9 @@ function NexoraAppShell() {
     };
   }, [authReady, user?.uid, remoteMode]);
 
-  // Hydrate active 2-plan state (Free ₹0 / Pro ₹20 INR) & media quotas from Express server
+  // Hydrate active 2-plan state (Free ₹0 / Pro ₹20 INR) & media quotas from authoritative Express backend
   useEffect(() => {
-    if (remoteMode) return;
+    if (remoteMode || !authReady) return;
     let active = true;
     nexoraApi
       .getPlans()
@@ -406,10 +409,13 @@ function NexoraAppShell() {
         if (!active) return;
         setPlanTier(res.currentTier);
         setBillingMode(res.billingMode || 'free');
+        setSubscriptionStatus(res.subscriptionStatus ?? 'FREE');
+        setDemoUsed(Boolean(res.demoUsed));
         setRazorpayConfigured(Boolean(res.razorpayConfigured));
         setRazorpayMode(res.razorpayMode ?? (res.razorpayConfigured ? 'test' : 'unconfigured'));
         setWebhookConfigured(Boolean(res.webhookConfigured));
         setSubscription(res.subscription ?? null);
+        setSubscriptionHistory(Array.isArray(res.history) ? res.history : []);
         if (res.usage) {
           setCloudDailyUsed(res.usage.used);
           setCloudDailyLimit(res.usage.limit);
@@ -419,12 +425,17 @@ function NexoraAppShell() {
         }
       })
       .catch(() => {
-        // Keep Free tier defaults
+        // Keep strict Free tier defaults on error
+        if (!active) return;
+        setPlanTier('FREE');
+        setBillingMode('free');
+        setSubscriptionStatus('FREE');
+        setSubscription(null);
       });
     return () => {
       active = false;
     };
-  }, [remoteMode]);
+  }, [remoteMode, authReady, user?.uid]);
 
   // Persist guest conversation history only when signed out
   useEffect(() => {
@@ -437,16 +448,12 @@ function NexoraAppShell() {
   }, [conversations, user]);
 
   useEffect(() => {
+    const media = window.matchMedia?.('(prefers-color-scheme: dark)');
     const apply = (pref: ProfileThemePreference) => {
-      if (pref === 'system') {
-        const prefersDark = window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false;
-        setIsDark(prefersDark);
-        document.documentElement.classList.toggle('dark', prefersDark);
-      } else {
-        const dark = pref === 'dark';
-        setIsDark(dark);
-        document.documentElement.classList.toggle('dark', dark);
-      }
+      const dark = pref === 'system' ? (media?.matches ?? false) : pref === 'dark';
+      setIsDark(dark);
+      document.documentElement.classList.toggle('dark', dark);
+      document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
     };
     apply(themePreference);
     try {
@@ -454,6 +461,12 @@ function NexoraAppShell() {
     } catch {
       // ignore storage errors
     }
+    if (themePreference === 'system' && media) {
+      const onChange = () => apply('system');
+      media.addEventListener('change', onChange);
+      return () => media.removeEventListener('change', onChange);
+    }
+    return undefined;
   }, [themePreference]);
 
   useEffect(() => {
@@ -657,9 +670,9 @@ function NexoraAppShell() {
   );
 
   return (
-    <div id="top" className="min-h-screen flex bg-slate-50 dark:bg-[#0B1120] text-slate-900 dark:text-slate-100">
+    <div id="top" className="min-h-screen flex bg-slate-100 dark:bg-[#090e1a] text-slate-900 dark:text-slate-100">
       {/* Desktop Sidebar */}
-      <aside className="hidden lg:block w-64 shrink-0 border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 sticky top-0 h-screen">
+      <aside className="hidden lg:block w-64 shrink-0 border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0d1424] sticky top-0 h-screen shadow-[1px_0_0_rgba(15,23,42,0.03)] dark:shadow-none">
         {sidebarContent}
       </aside>
 
@@ -671,7 +684,7 @@ function NexoraAppShell() {
             onClick={() => setMobileOpen(false)}
             aria-hidden="true"
           />
-          <aside className="relative w-72 max-w-[85vw] h-full bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 z-10">
+          <aside className="relative w-72 max-w-[85vw] h-full bg-white dark:bg-[#0d1424] border-r border-slate-200 dark:border-slate-800 z-10">
             {sidebarContent}
           </aside>
         </div>
@@ -679,7 +692,7 @@ function NexoraAppShell() {
 
       {/* Main Column */}
       <div className="flex-1 min-w-0 flex flex-col">
-        <header className="h-16 sticky top-0 z-30 border-b border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur-sm px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4">
+        <header className="h-16 sticky top-0 z-30 border-b border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-[#0d1424]/95 backdrop-blur-sm px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)] dark:shadow-none">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
@@ -711,7 +724,13 @@ function NexoraAppShell() {
               }`}
             >
               <Crown className="w-3.5 h-3.5" />
-              <span>{planTier === 'PRO' ? 'Pro · ₹20/mo' : 'Free · Upgrade ₹20'}</span>
+              <span>
+                {planTier === 'PRO'
+                  ? billingMode === 'demo'
+                    ? 'Pro Demo · 30d'
+                    : 'Pro · ₹20/mo'
+                  : 'Free · Upgrade ₹20'}
+              </span>
             </button>
             <button
               type="button"
@@ -1081,17 +1100,24 @@ function NexoraAppShell() {
         open={upgradeModalOpen}
         currentTier={planTier}
         billingMode={billingMode}
+        subscriptionStatus={subscriptionStatus}
+        demoUsed={demoUsed}
         razorpayConfigured={razorpayConfigured}
         razorpayMode={razorpayMode}
         webhookConfigured={webhookConfigured}
         subscription={subscription}
+        history={subscriptionHistory}
+        userId={user?.uid ?? null}
         userName={displayName}
         userEmail={accountEmail}
         onClose={() => setUpgradeModalOpen(false)}
         onPlanChanged={(next) => {
           setPlanTier(next.tier);
           setBillingMode(next.billingMode);
+          if (next.subscriptionStatus) setSubscriptionStatus(next.subscriptionStatus);
+          if (next.demoUsed !== undefined) setDemoUsed(next.demoUsed);
           if (next.subscription !== undefined) setSubscription(next.subscription);
+          if (next.history) setSubscriptionHistory(next.history);
           if (next.dailyUsed !== undefined) setCloudDailyUsed(next.dailyUsed);
           if (next.dailyLimit !== undefined) setCloudDailyLimit(next.dailyLimit);
           if (next.mediaUsage) setMediaUsage(next.mediaUsage);

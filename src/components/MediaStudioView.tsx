@@ -378,7 +378,7 @@ export function MediaStudioView({
           >
             <Icon className="w-3.5 h-3.5" />
             <span>{label}</span>
-            <span className="font-mono text-[11px] text-slate-400 tabular-nums">{count}</span>
+            <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">{count}</span>
           </button>
         ))}
       </div>
@@ -459,7 +459,7 @@ export function MediaStudioView({
                     id="tts-voice"
                     value={voice}
                     onChange={(e) => setVoice(e.target.value)}
-                    className="w-full h-10 px-3 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+                    className="w-full h-10 px-3 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 placeholder:text-slate-500 dark:placeholder:text-slate-400"
                   >
                     {VOICES.map((v) => (
                       <option key={v.id} value={v.id}>
@@ -476,7 +476,7 @@ export function MediaStudioView({
                     id="tts-lang"
                     value={language}
                     onChange={(e) => setLanguage(e.target.value)}
-                    className="w-full h-10 px-3 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+                    className="w-full h-10 px-3 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 placeholder:text-slate-500 dark:placeholder:text-slate-400"
                   >
                     {LANGUAGES.map((l) => (
                       <option key={l.code} value={l.code}>
@@ -496,7 +496,7 @@ export function MediaStudioView({
                     value={style}
                     onChange={(e) => setStyle(e.target.value)}
                     placeholder="e.g. Clear news anchor"
-                    className="w-full h-10 px-3 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+                    className="w-full h-10 px-3 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 placeholder:text-slate-500 dark:placeholder:text-slate-400"
                   />
                 </div>
               </div>
@@ -506,7 +506,7 @@ export function MediaStudioView({
                   <label htmlFor="tts-text" className="font-medium text-slate-700 dark:text-slate-300">
                     Text to Speak
                   </label>
-                  <span className="font-mono text-slate-400 tabular-nums">
+                  <span className="font-mono text-slate-500 dark:text-slate-400 tabular-nums">
                     {ttsText.length} / {plan.audioTtsMaxChars}
                   </span>
                 </div>
@@ -517,7 +517,7 @@ export function MediaStudioView({
                   value={ttsText}
                   onChange={(e) => setTtsText(e.target.value)}
                   placeholder="Enter text in English, Hindi, or another supported language to synthesize studio-quality 24kHz WAV speech..."
-                  className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 p-3.5 text-sm resize-y"
+                  className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 placeholder:text-slate-500 dark:placeholder:text-slate-400 p-3.5 text-sm resize-y"
                 />
               </div>
             </>
@@ -538,12 +538,12 @@ export function MediaStudioView({
                       value={data.speaker}
                       onChange={(e) => setData({ ...data, speaker: e.target.value })}
                       placeholder="Name"
-                      className="h-9 px-2.5 text-xs rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
+                      className="h-9 px-2.5 text-xs rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 placeholder:text-slate-500 dark:placeholder:text-slate-400"
                     />
                     <select
                       value={data.voice}
                       onChange={(e) => setData({ ...data, voice: e.target.value })}
-                      className="h-9 px-2.5 text-xs rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
+                      className="h-9 px-2.5 text-xs rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 placeholder:text-slate-500 dark:placeholder:text-slate-400"
                     >
                       {VOICES.map((v) => (
                         <option key={v.id} value={v.id}>
@@ -557,14 +557,14 @@ export function MediaStudioView({
                     value={data.style}
                     onChange={(e) => setData({ ...data, style: e.target.value })}
                     placeholder="Persona / emotion"
-                    className="w-full h-9 px-2.5 text-xs rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
+                    className="w-full h-9 px-2.5 text-xs rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 placeholder:text-slate-500 dark:placeholder:text-slate-400"
                   />
                   <textarea
                     rows={3}
                     value={data.text}
                     onChange={(e) => setData({ ...data, text: e.target.value })}
                     placeholder="Dialogue line (supports <laugh>, <breath>, |yeah|)"
-                    className="w-full p-2.5 text-xs rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
+                    className="w-full p-2.5 text-xs rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 placeholder:text-slate-500 dark:placeholder:text-slate-400"
                   />
                 </div>
               ))}
@@ -663,7 +663,7 @@ export function MediaStudioView({
             value={transcribeHint}
             onChange={(e) => setTranscribeHint(e.target.value)}
             placeholder="Optional instruction (e.g. Transcribe and format as bullet points, or detect Hindi/English)"
-            className="w-full h-10 px-3 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+            className="w-full h-10 px-3 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 placeholder:text-slate-500 dark:placeholder:text-slate-400"
           />
 
           {transcribeError && (
@@ -774,7 +774,7 @@ export function MediaStudioView({
               value={visionPrompt}
               onChange={(e) => setVisionPrompt(e.target.value)}
               placeholder="Ask anything about the uploaded image (e.g. Extract text, explain diagram, critique UI layout)..."
-              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 p-3 text-sm"
+              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 placeholder:text-slate-500 dark:placeholder:text-slate-400 p-3 text-sm"
             />
 
             {visionError && (

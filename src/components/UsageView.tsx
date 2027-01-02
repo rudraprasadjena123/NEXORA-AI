@@ -163,7 +163,17 @@ export function UsageView({ userId }: { userId?: string | null }) {
                       <CartesianGrid strokeDasharray="3 3" stroke="#94a3b8" opacity={0.2} />
                       <XAxis dataKey="provider" tick={{ fontSize: 12 }} />
                       <YAxis allowDecimals={false} tick={{ fontSize: 12 }} />
-                      <Tooltip />
+                      <Tooltip
+                        contentStyle={{
+                          backgroundColor: 'var(--nx-tooltip-bg)',
+                          border: '1px solid var(--nx-tooltip-border)',
+                          borderRadius: '0.5rem',
+                          color: 'var(--nx-text)',
+                          boxShadow: '0 8px 24px rgba(15, 23, 42, 0.14)',
+                        }}
+                        labelStyle={{ color: 'var(--nx-text)', fontWeight: 600 }}
+                        itemStyle={{ color: 'var(--nx-text-muted)' }}
+                      />
                       <Bar dataKey="succeeded" name="Succeeded" fill="#4f46e5" radius={[4, 4, 0, 0]} />
                       <Bar dataKey="failed" name="Failed / Unconfigured" fill="#d97706" radius={[4, 4, 0, 0]} />
                     </BarChart>

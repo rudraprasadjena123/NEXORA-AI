@@ -43,6 +43,10 @@ export class SlidingWindowRateLimiter {
     };
   }
 
+  getMaxRequests(): number {
+    return this.maxRequests;
+  }
+
   private pruneIfNeeded(cutoff: number) {
     if (this.hits.size <= this.maxTrackedClients) return;
     for (const [k, timestamps] of this.hits.entries()) {
@@ -67,11 +71,39 @@ export function createRateLimitMiddleware(limiter: SlidingWindowRateLimiter) {
   return (req: Request, res: Response, next: NextFunction) => {
     const key = req.ip || req.socket.remoteAddress || 'unknown';
     const result = limiter.check(key);
+    res.setHeader('X-RateLimit-Limit', String(limiter.getMaxRequests()));
     res.setHeader('X-RateLimit-Remaining', String(result.remaining));
     if (!result.allowed) {
       res.setHeader('Retry-After', String(result.retryAfterSeconds));
       res.status(429).json({
         error: `Too many requests. Please wait ${result.retryAfterSeconds}s before retrying.`,
+        code: 'RATE_LIMIT_EXCEEDED',
+      });
+      return;
+    }
+    next();
+  };
+}
+
+export function createPerUserRateLimitMiddleware(
+  limiter: SlidingWindowRateLimiter,
+  onDenied?: (req: Request, uid: string, retryAfterSeconds: number) => void
+) {
+  return (req: Request, res: Response, next: NextFunction) => {
+    const authUser = (req as Request & { authUser?: { uid?: string } }).authUser;
+    const uid = authUser?.uid;
+    const key = uid ? `uid:${uid}` : `ip:${req.ip || req.socket.remoteAddress || 'unknown'}`;
+    const result = limiter.check(key);
+    res.setHeader('X-RateLimit-Limit', String(limiter.getMaxRequests()));
+    res.setHeader('X-RateLimit-Remaining', String(result.remaining));
+    if (!result.allowed) {
+      res.setHeader('Retry-After', String(result.retryAfterSeconds));
+      if (uid && onDenied) {
+        onDenied(req, uid, result.retryAfterSeconds);
+      }
+      res.status(429).json({
+        error: `Too many requests for your account. Please wait ${result.retryAfterSeconds}s before retrying.`,
+        code: 'RATE_LIMIT_EXCEEDED',
       });
       return;
     }

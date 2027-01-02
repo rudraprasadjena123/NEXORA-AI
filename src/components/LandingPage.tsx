@@ -112,9 +112,9 @@ export function LandingPage({
   const [openFaq, setOpenFaq] = useState<number | null>(0);
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-[#0B1120] text-slate-900 dark:text-slate-100">
+    <div className="min-h-screen bg-slate-100/80 dark:bg-[#090e1a] text-slate-900 dark:text-slate-100">
       {/* Strict 3-zone Top Bar */}
-      <header className="sticky top-0 z-40 border-b border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur-sm">
+      <header className="sticky top-0 z-40 border-b border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-[#0d1424]/95 backdrop-blur-sm shadow-[0_1px_2px_rgba(15,23,42,0.04)] dark:shadow-none">
         <div className="max-w-6xl mx-auto h-16 px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-8">
           <a
             href="#hero"
@@ -187,7 +187,7 @@ export function LandingPage({
 
             {/* Clean architectural wireframe preview (explicitly labeled as layout illustration) */}
             <div className="lg:col-span-6">
-              <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
+              <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-[0_8px_30px_rgba(15,23,42,0.06)] dark:shadow-none overflow-hidden">
                 <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
                   <span className="font-medium text-slate-700 dark:text-slate-200">Arena Workspace Overview</span>
                   <span>Parallel Streaming</span>
@@ -396,7 +396,7 @@ export function LandingPage({
                   >
                     <span>{item.q}</span>
                     <ChevronDown
-                      className={`w-4 h-4 shrink-0 text-slate-400 transition-transform ${
+                      className={`w-4 h-4 shrink-0 text-slate-500 dark:text-slate-400 transition-transform ${
                         isOpen ? 'rotate-180' : ''
                       }`}
                     />

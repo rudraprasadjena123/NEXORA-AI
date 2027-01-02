@@ -163,7 +163,7 @@ export function HistoryView({
                       type="text"
                       value={draftTitle}
                       onChange={(e) => setDraftTitle(e.target.value)}
-                      className="flex-1 max-w-sm px-2.5 py-1 text-sm rounded border border-indigo-400 bg-white dark:bg-slate-950"
+                      className="flex-1 max-w-sm px-2.5 py-1 text-sm rounded border border-indigo-400 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100"
                       autoFocus
                     />
                     <button

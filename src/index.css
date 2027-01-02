@@ -12,15 +12,53 @@
   --color-brand-500: #6366f1;
   --color-brand-600: #4f46e5;
   --color-brand-700: #4338ca;
-  --color-navy-950: #0b1120;
-  --color-navy-900: #111827;
+  --color-navy-950: #090e1a;
+  --color-navy-900: #0f172a;
   --color-navy-800: #1e293b;
 }
 
 @layer base {
+  :root {
+    color-scheme: light;
+    --nx-canvas: #f1f5f9;
+    --nx-surface: #ffffff;
+    --nx-surface-muted: #f8fafc;
+    --nx-border: #e2e8f0;
+    --nx-border-strong: #cbd5e1;
+    --nx-text: #0f172a;
+    --nx-text-muted: #475569;
+    --nx-tooltip-bg: #ffffff;
+    --nx-tooltip-border: #cbd5e1;
+    --nx-grid: rgba(100, 116, 139, 0.22);
+    --nx-axis: #475569;
+  }
+
+  .dark {
+    color-scheme: dark;
+    --nx-canvas: #090e1a;
+    --nx-surface: #0f172a;
+    --nx-surface-muted: #0b1220;
+    --nx-border: #1e293b;
+    --nx-border-strong: #334155;
+    --nx-text: #f1f5f9;
+    --nx-text-muted: #94a3b8;
+    --nx-tooltip-bg: #0f172a;
+    --nx-tooltip-border: #334155;
+    --nx-grid: rgba(148, 163, 184, 0.16);
+    --nx-axis: #94a3b8;
+  }
+
   html {
     font-family: var(--font-sans);
     scroll-behavior: smooth;
+    background-color: var(--nx-canvas);
+    color: var(--nx-text);
+  }
+
+  body {
+    background-color: var(--nx-canvas);
+    color: var(--nx-text);
+    transition: background-color 180ms ease, color 180ms ease;
   }
 
   h1, h2, h3, h4 {
@@ -33,10 +71,36 @@
     letter-spacing: 0.005em;
   }
 
+  /* Guarantee native form controls always match the active theme (never OS dark-on-light mismatch) */
+  input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]),
+  select,
+  textarea {
+    color: var(--nx-text);
+    background-color: var(--nx-surface);
+  }
+
+  select option {
+    color: var(--nx-text);
+    background-color: var(--nx-surface);
+  }
+
+  input::placeholder,
+  textarea::placeholder {
+    color: #64748b;
+    opacity: 1;
+  }
+
+  .dark input::placeholder,
+  .dark textarea::placeholder {
+    color: #64748b;
+    opacity: 1;
+  }
+
   button:focus-visible,
   a:focus-visible,
   input:focus-visible,
-  select:focus-visible {
+  select:focus-visible,
+  textarea:focus-visible {
     outline: 2px solid #4f46e5;
     outline-offset: 2px;
   }
@@ -44,6 +108,43 @@
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+/* Recharts dual-theme legibility */
+.recharts-cartesian-axis-tick-value {
+  fill: var(--nx-axis);
+}
+
+.recharts-cartesian-grid line {
+  stroke: var(--nx-grid);
+}
+
+/* Clean scrollbars matching light & dark themes */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #cbd5e1 transparent;
+}
+
+.dark * {
+  scrollbar-color: #334155 transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background-color: #cbd5e1;
+  border-radius: 9999px;
+}
+
+.dark *::-webkit-scrollbar-thumb {
+  background-color: #334155;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -527,7 +527,7 @@ export function ProfileView({
                 id="byok-provider"
                 value={byokProvider}
                 onChange={(e) => setByokProvider(e.target.value)}
-                className="w-full h-9 px-2.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+                className="w-full h-9 px-2.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100"
               >
                 <option value="openai">OpenAI</option>
                 <option value="anthropic">Anthropic</option>
@@ -547,7 +547,7 @@ export function ProfileView({
                 value={byokApiKey}
                 onChange={(e) => setByokApiKey(e.target.value)}
                 placeholder="sk-..."
-                className="w-full h-9 px-3 text-xs font-mono rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+                className="w-full h-9 px-3 text-xs font-mono rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 placeholder:text-slate-500 dark:placeholder:text-slate-400"
               />
             </div>
             <div className="md:col-span-4 space-y-1">
@@ -560,7 +560,7 @@ export function ProfileView({
                 value={byokBaseUrl}
                 onChange={(e) => setByokBaseUrl(e.target.value)}
                 placeholder="https://api.example.com/v1"
-                className="w-full h-9 px-3 text-xs font-mono rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+                className="w-full h-9 px-3 text-xs font-mono rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 placeholder:text-slate-500 dark:placeholder:text-slate-400"
               />
             </div>
             <div className="md:col-span-2">
@@ -588,7 +588,7 @@ export function ProfileView({
                       {s.hasApiKey ? `••••${s.apiKeyLast4 ?? '****'} (v${s.keyVersion})` : 'No key stored'}
                     </span>
                     {s.customBaseUrl && (
-                      <div className="text-[11px] font-mono text-slate-400 truncate">{s.customBaseUrl}</div>
+                      <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400 truncate">{s.customBaseUrl}</div>
                     )}
                   </div>
                   <button

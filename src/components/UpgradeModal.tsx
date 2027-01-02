@@ -1,8 +1,13 @@
-import { useState } from 'react';
-import { Check, Crown, Loader2, ShieldCheck, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Check, Crown, History, Loader2, ShieldCheck, Sparkles, X } from 'lucide-react';
 import { ORDERED_PLANS, type PlanTier } from '../lib/plans';
 import { nexoraApi } from '../lib/nexoraApi';
 import { ApiError } from '../lib/apiClient';
+import {
+  listCloudSubscriptionHistory,
+  persistBillingSyncToFirestore,
+  type StoredSubscriptionHistoryRecord,
+} from '../lib/firestoreStore';
 
 export interface MediaUsageState {
   ttsUsed: number;
@@ -18,10 +23,13 @@ export interface MediaUsageState {
 }
 
 export interface SubscriptionInfo {
+  mode?: 'demo' | 'razorpay';
+  status?: 'ACTIVE' | 'CANCELLED' | 'EXPIRED';
   paymentId: string;
   orderId: string;
   activatedAt: string;
   expiresAt: string;
+  cancelledAt?: string;
   amountInr: number;
 }
 
@@ -74,21 +82,35 @@ function loadRazorpayScript(): Promise<boolean> {
   });
 }
 
+function formatDateLabel(iso?: string): string {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
 interface UpgradeModalProps {
   open: boolean;
   currentTier: PlanTier;
   billingMode?: string;
+  subscriptionStatus?: 'FREE' | 'ACTIVE' | 'CANCELLED' | 'EXPIRED';
+  demoUsed?: boolean;
   razorpayConfigured?: boolean;
   razorpayMode?: 'unconfigured' | 'test' | 'live' | 'invalid-prefix';
   webhookConfigured?: boolean;
   subscription?: SubscriptionInfo | null;
+  history?: StoredSubscriptionHistoryRecord[];
+  userId?: string | null;
   userName?: string;
   userEmail?: string;
   onClose: () => void;
   onPlanChanged: (next: {
     tier: PlanTier;
     billingMode: string;
+    subscriptionStatus?: 'FREE' | 'ACTIVE' | 'CANCELLED' | 'EXPIRED';
+    demoUsed?: boolean;
     subscription?: SubscriptionInfo | null;
+    history?: StoredSubscriptionHistoryRecord[];
     dailyUsed?: number;
     dailyLimit?: number;
     mediaUsage?: MediaUsageState;
@@ -100,27 +122,101 @@ export function UpgradeModal({
   open,
   currentTier,
   billingMode = 'free',
+  subscriptionStatus = 'FREE',
+  demoUsed = false,
   razorpayConfigured = false,
   razorpayMode = 'unconfigured',
   webhookConfigured = false,
   subscription = null,
+  history = [],
+  userId = null,
   userName,
   userEmail,
   onClose,
   onPlanChanged,
 }: UpgradeModalProps) {
-  const [loading, setLoading] = useState<'upgrade' | 'downgrade' | 'verify' | null>(null);
+  const [loading, setLoading] = useState<'demo' | 'razorpay' | 'cancel' | 'verify' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [cloudHistory, setCloudHistory] = useState<StoredSubscriptionHistoryRecord[]>([]);
+  const [showHistory, setShowHistory] = useState(false);
+
+  useEffect(() => {
+    if (!open || !userId) {
+      setCloudHistory([]);
+      return;
+    }
+    let active = true;
+    listCloudSubscriptionHistory(userId)
+      .then((records) => {
+        if (active) setCloudHistory(records);
+      })
+      .catch(() => {
+        // Non-blocking: backend history remains available
+      });
+    return () => {
+      active = false;
+    };
+  }, [open, userId, history.length]);
 
   if (!open) return null;
 
-  const handleUpgrade = async () => {
-    setLoading('upgrade');
+  const isAuthenticated = Boolean(userId);
+  const isProActive = currentTier === 'PRO' && subscriptionStatus !== 'EXPIRED' && subscriptionStatus !== 'CANCELLED';
+  const displayedHistory = cloudHistory.length > 0 ? cloudHistory : history;
+
+  const handleDemoActivate = async () => {
+    if (!isAuthenticated) {
+      setError('Please sign in first to activate your one-time 30-day free Demo Pro access.');
+      return;
+    }
+    setLoading('demo');
     setError(null);
     setNotice(null);
     try {
-      const res = await nexoraApi.upgradeToPro();
+      const res = await nexoraApi.activateDemoPro();
+      if (res.firestoreSync && userId) {
+        await persistBillingSyncToFirestore(userId, res.firestoreSync).catch(() => {
+          // Backend remains authoritative even if Firestore write fails offline
+        });
+        listCloudSubscriptionHistory(userId)
+          .then((records) => setCloudHistory(records))
+          .catch(() => {});
+      }
+      onPlanChanged({
+        tier: res.currentTier,
+        billingMode: res.billingMode,
+        subscriptionStatus: res.subscriptionStatus,
+        demoUsed: res.demoUsed,
+        subscription: res.subscription ?? null,
+        history: res.history ?? [],
+        dailyUsed: res.usage?.used,
+        dailyLimit: res.usage?.limit,
+        mediaUsage: res.mediaUsage,
+        message: res.message,
+      });
+      setNotice(
+        res.message || 'Success! Your Pro access is now active for 30 days. No money was charged.'
+      );
+    } catch (err) {
+      setError(
+        err instanceof ApiError ? err.message : 'Unable to activate 30-day Demo Pro right now.'
+      );
+    } finally {
+      setLoading(null);
+    }
+  };
+
+  const handleRazorpayUpgrade = async () => {
+    if (!isAuthenticated) {
+      setError('Please sign in first before starting a ₹20 INR Razorpay payment.');
+      return;
+    }
+    setLoading('razorpay');
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await nexoraApi.upgradeToPro('razorpay');
       if (res.checkoutRequired && res.orderId && res.keyId) {
         const sdkLoaded = await loadRazorpayScript();
         if (!sdkLoaded || !window.Razorpay) {
@@ -153,23 +249,34 @@ export function UpgradeModal({
                 razorpay_payment_id: payment.razorpay_payment_id,
                 razorpay_signature: payment.razorpay_signature,
               })
-              .then((verified) => {
+              .then(async (verified) => {
+                if (verified.firestoreSync && userId) {
+                  await persistBillingSyncToFirestore(userId, verified.firestoreSync).catch(() => {});
+                  listCloudSubscriptionHistory(userId)
+                    .then((records) => setCloudHistory(records))
+                    .catch(() => {});
+                }
                 onPlanChanged({
-                  tier: 'PRO',
-                  billingMode: verified.billingMode ?? 'razorpay-active',
+                  tier: verified.currentTier,
+                  billingMode: verified.billingMode,
+                  subscriptionStatus: verified.subscriptionStatus ?? 'ACTIVE',
+                  demoUsed: verified.demoUsed,
                   subscription: verified.subscription ?? null,
+                  history: verified.history ?? [],
                   dailyUsed: verified.usage?.used,
                   dailyLimit: verified.usage?.limit,
                   mediaUsage: verified.mediaUsage,
                   message: verified.message,
                 });
-                setNotice(verified.message || 'Payment verified! Pro subscription is now active.');
+                setNotice(
+                  verified.message || 'Payment of ₹20 INR verified! Pro subscription is now active for 30 days.'
+                );
               })
               .catch((verifyErr) => {
                 setError(
                   verifyErr instanceof ApiError
                     ? verifyErr.message
-                    : 'Payment received, but server verification failed. Contact support with your payment ID.'
+                    : 'Payment received, but server verification failed. Pro was not activated.'
                 );
               })
               .finally(() => {
@@ -185,40 +292,45 @@ export function UpgradeModal({
         return;
       }
 
-      onPlanChanged({
-        tier: 'PRO',
-        billingMode: res.billingMode ?? 'preview-pro',
-        dailyUsed: res.usage?.used,
-        dailyLimit: res.usage?.limit,
-        mediaUsage: res.mediaUsage,
-        message: res.message,
-      });
-      setNotice(res.message || 'Pro preview mode activated.');
+      setError(res.message || 'Razorpay checkout could not be initialized.');
       setLoading(null);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Unable to start Pro checkout right now.');
+      setError(err instanceof ApiError ? err.message : 'Unable to start Razorpay checkout right now.');
       setLoading(null);
     }
   };
 
-  const handleDowngrade = async () => {
-    setLoading('downgrade');
+  const handleCancelSubscription = async () => {
+    if (!isAuthenticated) {
+      setError('Please sign in first to cancel your subscription.');
+      return;
+    }
+    setLoading('cancel');
     setError(null);
     setNotice(null);
     try {
-      const res = await nexoraApi.downgradeToFree();
+      const res = await nexoraApi.cancelSubscription();
+      if (res.firestoreSync && userId) {
+        await persistBillingSyncToFirestore(userId, res.firestoreSync).catch(() => {});
+        listCloudSubscriptionHistory(userId)
+          .then((records) => setCloudHistory(records))
+          .catch(() => {});
+      }
       onPlanChanged({
         tier: 'FREE',
         billingMode: res.billingMode ?? 'free',
-        subscription: null,
+        subscriptionStatus: res.subscriptionStatus ?? 'CANCELLED',
+        demoUsed: res.demoUsed,
+        subscription: res.subscription ?? null,
+        history: res.history ?? [],
         dailyUsed: res.usage?.used,
         dailyLimit: res.usage?.limit,
         mediaUsage: res.mediaUsage,
         message: res.message,
       });
-      setNotice(res.message || 'Switched to Free plan.');
+      setNotice(res.message || 'Subscription cancelled. Your account is now on the Free plan (₹0/month).');
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Unable to switch to Free plan right now.');
+      setError(err instanceof ApiError ? err.message : 'Unable to cancel subscription right now.');
     } finally {
       setLoading(null);
     }
@@ -237,8 +349,8 @@ export function UpgradeModal({
             <h2 id="upgrade-modal-title" className="text-lg font-semibold text-slate-900 dark:text-slate-50">
               Choose Your Plan
             </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              Simple two-tier pricing in Indian Rupees — Free forever or Pro for ₹20/month via UPI, Cards, or Netbanking.
+            <p className="text-xs text-slate-600 dark:text-slate-400">
+              Free forever (₹0) or Pro (₹20/month INR) — activate via one-time 30-day Demo Mode or verified Razorpay Checkout.
             </p>
           </div>
           <button
@@ -252,17 +364,35 @@ export function UpgradeModal({
         </div>
 
         <div className="p-6 space-y-5">
+          {!isAuthenticated && (
+            <div className="rounded-lg border border-amber-200 dark:border-amber-900/70 bg-amber-50 dark:bg-amber-950/30 px-4 py-2.5 text-xs text-amber-800 dark:text-amber-300">
+              Sign in to activate the one-time 30-day free Demo Pro trial or complete a ₹20 INR Razorpay payment. Subscription status is strictly verified by the server for your account.
+            </div>
+          )}
+
+          {subscriptionStatus === 'EXPIRED' && (
+            <div className="rounded-lg border border-amber-200 dark:border-amber-900/70 bg-amber-50 dark:bg-amber-950/30 px-4 py-2.5 text-xs text-amber-800 dark:text-amber-300">
+              Your previous Pro access has expired{subscription?.expiresAt ? ` (${formatDateLabel(subscription.expiresAt)})` : ''}. Your account is currently on the Free plan (₹0).
+            </div>
+          )}
+
+          {subscriptionStatus === 'CANCELLED' && (
+            <div className="rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 px-4 py-2.5 text-xs text-slate-700 dark:text-slate-300">
+              Your previous Pro subscription was cancelled{subscription?.cancelledAt ? ` on ${formatDateLabel(subscription.cancelledAt)}` : ''}. You are currently on the Free plan (₹0).
+            </div>
+          )}
+
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
             {ORDERED_PLANS.map((plan) => {
               const isPro = plan.tier === 'PRO';
-              const isCurrent = currentTier === plan.tier;
+              const isCurrent = isPro ? isProActive : !isProActive;
               return (
                 <div
                   key={plan.tier}
                   className={`rounded-xl border p-5 flex flex-col justify-between gap-5 ${
                     isPro
                       ? 'border-indigo-500 bg-indigo-50/40 dark:bg-indigo-950/25'
-                      : 'border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/40'
+                      : 'border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/40'
                   }`}
                 >
                   <div className="space-y-4">
@@ -274,13 +404,17 @@ export function UpgradeModal({
                             {plan.name}
                           </h3>
                         </div>
-                        <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                        <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
                           {plan.tagline}
                         </p>
                       </div>
                       {isCurrent && (
                         <span className="px-2 py-0.5 text-[11px] font-medium rounded border border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 shrink-0">
-                          {isPro && billingMode === 'preview-pro' ? 'Preview Active' : 'Active'}
+                          {isPro
+                            ? billingMode === 'demo'
+                              ? 'Demo Active'
+                              : 'Pro Active'
+                            : 'Active'}
                         </span>
                       )}
                     </div>
@@ -289,7 +423,7 @@ export function UpgradeModal({
                       <span className="text-3xl font-semibold tabular-nums text-slate-900 dark:text-slate-50">
                         {plan.priceLabel}
                       </span>
-                      <span className="text-xs text-slate-500 dark:text-slate-400">
+                      <span className="text-xs text-slate-600 dark:text-slate-400">
                         {plan.cadenceLabel}
                       </span>
                     </div>
@@ -305,58 +439,78 @@ export function UpgradeModal({
                   </div>
 
                   {isPro ? (
-                    isCurrent ? (
-                      <div className="space-y-2">
-                        <button
-                          type="button"
-                          disabled
-                          className="w-full py-2.5 px-4 text-xs font-medium rounded-lg border border-indigo-300 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 opacity-80"
-                        >
-                          {billingMode === 'razorpay-active'
-                            ? 'Pro Subscription Active (₹20/mo Paid)'
-                            : 'Pro Preview Active (No Charge)'}
-                        </button>
-                        {subscription && billingMode === 'razorpay-active' && (
-                          <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400 text-center">
-                            Receipt: {subscription.paymentId} · Valid until{' '}
-                            {new Date(subscription.expiresAt).toLocaleDateString()}
+                    isProActive ? (
+                      <div className="space-y-2.5">
+                        <div className="w-full py-2.5 px-4 text-xs font-medium text-center rounded-lg border border-indigo-300 dark:border-indigo-800 bg-indigo-50/70 dark:bg-indigo-950/40 text-indigo-800 dark:text-indigo-200">
+                          {billingMode === 'razorpay'
+                            ? 'Pro Active via Razorpay (₹20/mo)'
+                            : 'Pro Demo Active (30 Days · ₹0)'}
+                        </div>
+                        {subscription && (
+                          <div className="text-[11px] font-mono text-slate-600 dark:text-slate-400 text-center space-y-0.5">
+                            <div>
+                              Valid until {formatDateLabel(subscription.expiresAt)}
+                            </div>
+                            <div className="truncate" title={subscription.paymentId}>
+                              Ref: {subscription.paymentId}
+                            </div>
                           </div>
                         )}
                       </div>
                     ) : (
-                      <button
-                        type="button"
-                        onClick={() => void handleUpgrade()}
-                        disabled={loading !== null}
-                        className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 text-xs font-semibold rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white transition-colors cursor-pointer"
-                      >
-                        {(loading === 'upgrade' || loading === 'verify') && (
-                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                        )}
-                        {loading === 'verify'
-                          ? 'Verifying ₹20 Payment...'
-                          : razorpayConfigured
-                          ? 'Pay ₹20 / month (UPI / Card)'
-                          : 'Test Pro Features (Preview Mode)'}
-                      </button>
+                      <div className="space-y-2.5">
+                        {/* Payment Mode 1: One-Time 30-Day DEMO MODE */}
+                        <button
+                          type="button"
+                          onClick={() => void handleDemoActivate()}
+                          disabled={loading !== null || demoUsed || !isAuthenticated}
+                          className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 text-xs font-semibold rounded-lg border border-indigo-300 dark:border-indigo-700 bg-white dark:bg-slate-900 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 disabled:opacity-55 text-indigo-700 dark:text-indigo-300 transition-colors cursor-pointer"
+                        >
+                          {loading === 'demo' ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <Sparkles className="w-3.5 h-3.5" />
+                          )}
+                          {demoUsed
+                            ? 'Demo Trial Already Used'
+                            : 'Try 30-Day Demo Mode (₹0)'}
+                        </button>
+
+                        {/* Payment Mode 2: Real RAZORPAY MODE */}
+                        <button
+                          type="button"
+                          onClick={() => void handleRazorpayUpgrade()}
+                          disabled={loading !== null || !isAuthenticated}
+                          className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 text-xs font-semibold rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-55 text-white transition-colors cursor-pointer"
+                        >
+                          {(loading === 'razorpay' || loading === 'verify') && (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          )}
+                          {loading === 'verify'
+                            ? 'Verifying ₹20 Payment...'
+                            : razorpayConfigured
+                            ? 'Pay ₹20 / month (Razorpay)'
+                            : 'Pay ₹20 / month (Setup Required)'}
+                        </button>
+                      </div>
                     )
                   ) : isCurrent ? (
                     <button
                       type="button"
                       disabled
-                      className="w-full py-2.5 px-4 text-xs font-medium rounded-lg border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-400 opacity-80"
+                      className="w-full py-2.5 px-4 text-xs font-medium rounded-lg border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-400 opacity-85"
                     >
                       Current Free Plan (₹0)
                     </button>
                   ) : (
                     <button
                       type="button"
-                      onClick={() => void handleDowngrade()}
+                      onClick={() => void handleCancelSubscription()}
                       disabled={loading !== null}
                       className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 text-xs font-medium rounded-lg border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-60 transition-colors cursor-pointer"
                     >
-                      {loading === 'downgrade' && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                      Switch to Free (₹0)
+                      {loading === 'cancel' && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                      Cancel Pro &amp; Switch to Free (₹0)
                     </button>
                   )}
                 </div>
@@ -368,47 +522,77 @@ export function UpgradeModal({
             <div className="flex items-start gap-2.5">
               <ShieldCheck className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0 mt-0.5" />
               <div className="space-y-1.5">
+                <p>
+                  <strong className="text-slate-800 dark:text-slate-200">Demo Mode:</strong>{' '}
+                  Each signed-in account can activate one free 30-day Pro demonstration with no payment and no Razorpay popup. Expiration and activation history are stored in Firestore and enforced by the backend.
+                </p>
                 {razorpayConfigured ? (
                   razorpayMode === 'invalid-prefix' ? (
                     <p className="text-amber-800 dark:text-amber-300">
-                      <strong>RAZORPAY_KEY_ID format looks invalid.</strong> Make sure it starts with <code className="font-mono">rzp_test_</code> (test mode) or <code className="font-mono">rzp_live_</code> (live mode) and matches your <code className="font-mono">RAZORPAY_KEY_SECRET</code> from Razorpay Dashboard &gt; Account &amp; Settings &gt; API Keys.
+                      <strong>RAZORPAY_KEY_ID format looks invalid.</strong> Use a key starting with <code className="font-mono">rzp_test_</code> or <code className="font-mono">rzp_live_</code> paired with its matching <code className="font-mono">RAZORPAY_KEY_SECRET</code>.
                     </p>
                   ) : (
                     <p>
-                      <strong>
+                      <strong className="text-slate-800 dark:text-slate-200">
                         {razorpayMode === 'live'
-                          ? 'Live ₹20 INR Razorpay Checkout is enabled.'
-                          : 'Test-mode ₹20 INR Razorpay Checkout is enabled.'}
+                          ? 'Razorpay Live Mode (₹20 INR):'
+                          : 'Razorpay Test Mode (₹20 INR):'}
                       </strong>{' '}
-                      Payments support UPI (GPay, PhonePe, Paytm), cards, and netbanking, and every payment is verified server-side with HMAC-SHA256 before unlocking Pro for 30 days.
+                      Supports UPI, cards, and netbanking. Every order is bound to your account, verified on the backend with HMAC-SHA256, and deduplicated safely on webhooks.
                       {!webhookConfigured && (
                         <span className="block text-amber-700 dark:text-amber-300 mt-1">
-                          Optional: add <code className="font-mono">RAZORPAY_WEBHOOK_SECRET</code> in Settings &gt; Secrets to enable webhook backup verification (<code className="font-mono">/api/v1/plans/webhook</code>).
+                          Optional: add <code className="font-mono">RAZORPAY_WEBHOOK_SECRET</code> in Settings &gt; Secrets to enable webhook verification (<code className="font-mono">/api/v1/plans/webhook</code>).
                         </span>
                       )}
                     </p>
                   )
                 ) : (
-                  <>
-                    <p className="font-medium text-slate-800 dark:text-slate-200">
-                      Real-money ₹20 INR checkout is built &amp; ready — connect your Razorpay keys to go live:
-                    </p>
-                    <ol className="list-decimal list-inside space-y-1 text-[11px]">
-                      <li>
-                        Add <code className="font-mono">RAZORPAY_KEY_ID</code> and <code className="font-mono">RAZORPAY_KEY_SECRET</code> in <strong>Settings &gt; Secrets</strong> (use <code className="font-mono">rzp_test_...</code> first to test safely, then <code className="font-mono">rzp_live_...</code> for real money).
-                      </li>
-                      <li>
-                        Optionally add <code className="font-mono">RAZORPAY_WEBHOOK_SECRET</code> and point your Razorpay webhook to <code className="font-mono">/api/v1/plans/webhook</code>.
-                      </li>
-                      <li>
-                        Restart the app — the upgrade button switches automatically to real ₹20 INR UPI/card Razorpay Checkout with server-side signature verification.
-                      </li>
-                    </ol>
-                  </>
+                  <p>
+                    <strong className="text-slate-800 dark:text-slate-200">Razorpay Mode:</strong>{' '}
+                    Add <code className="font-mono">RAZORPAY_KEY_ID</code>, <code className="font-mono">RAZORPAY_KEY_SECRET</code>, and optionally <code className="font-mono">RAZORPAY_WEBHOOK_SECRET</code> in <strong>Settings &gt; Secrets</strong> to accept ₹20 INR UPI/card payments. You can use 30-day Demo Mode immediately without keys.
+                  </p>
                 )}
               </div>
             </div>
           </div>
+
+          {isAuthenticated && displayedHistory.length > 0 && (
+            <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
+              <button
+                type="button"
+                onClick={() => setShowHistory((v) => !v)}
+                className="w-full flex items-center justify-between px-4 py-2.5 text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/60 cursor-pointer"
+              >
+                <span className="inline-flex items-center gap-2">
+                  <History className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
+                  Subscription History ({displayedHistory.length})
+                </span>
+                <span className="text-slate-500 dark:text-slate-400">
+                  {showHistory ? 'Hide' : 'Show'}
+                </span>
+              </button>
+              {showHistory && (
+                <div className="divide-y divide-slate-200 dark:divide-slate-800 border-t border-slate-200 dark:border-slate-800">
+                  {displayedHistory.slice(0, 8).map((ev) => (
+                    <div key={ev.eventId} className="px-4 py-2.5 flex items-center justify-between gap-3 text-[11px]">
+                      <div className="min-w-0">
+                        <div className="font-medium text-slate-800 dark:text-slate-200">
+                          {ev.eventType.replace(/_/g, ' ')} · {ev.paymentMode}
+                        </div>
+                        <div className="text-slate-500 dark:text-slate-400 truncate">
+                          {ev.note || `Activated ${formatDateLabel(ev.activatedAt)}`}
+                          {ev.expiresAt ? ` · Expires ${formatDateLabel(ev.expiresAt)}` : ''}
+                        </div>
+                      </div>
+                      <span className="font-mono shrink-0 text-slate-700 dark:text-slate-300">
+                        ₹{ev.amountInr} · {ev.status}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
 
           {error && (
             <div className="rounded-lg border border-red-200 dark:border-red-900/70 bg-red-50 dark:bg-red-950/30 px-4 py-2.5 text-xs text-red-700 dark:text-red-300">

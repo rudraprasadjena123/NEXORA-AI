@@ -155,7 +155,7 @@ export function DesignSystemView({ isDark, onToggleTheme }: DesignSystemViewProp
             <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
               {SAAS_PAGE_SPECS.map((page) => (
                 <tr key={page.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
-                  <td className="py-3 px-4 font-mono text-xs text-slate-400 tabular-nums">{page.id}</td>
+                  <td className="py-3 px-4 font-mono text-xs text-slate-500 dark:text-slate-400 tabular-nums">{page.id}</td>
                   <td className="py-3 px-4 font-medium text-slate-900 dark:text-slate-100 whitespace-nowrap">
                     {page.name}
                   </td>

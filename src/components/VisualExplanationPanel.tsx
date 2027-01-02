@@ -366,7 +366,7 @@ export function VisualExplanationPanel({
           value={topic}
           onChange={(e) => setTopic(e.target.value)}
           placeholder="Ask for any visual explanation (e.g. 'How JWT authentication works', 'Compare REST vs GraphQL', 'Timeline of Web evolution', 'Database indexing flowchart')..."
-          className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 p-3.5 text-sm resize-y"
+          className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 placeholder:text-slate-500 dark:placeholder:text-slate-400 p-3.5 text-sm resize-y"
         />
 
         {error && (
@@ -398,7 +398,7 @@ export function VisualExplanationPanel({
               <div className="flex items-center gap-2 text-xs font-medium text-indigo-600 dark:text-indigo-400">
                 <GitBranch className="w-3.5 h-3.5" />
                 <span className="uppercase tracking-wide">{result.blueprint.diagramType.replace('_', ' ')}</span>
-                <span className="text-slate-400">· {result.modelUsed} · {result.latencyMs} ms</span>
+                <span className="text-slate-500 dark:text-slate-400">· {result.modelUsed} · {result.latencyMs} ms</span>
               </div>
               <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-50">
                 {result.blueprint.title}
@@ -595,7 +595,17 @@ export function VisualExplanationPanel({
                     <CartesianGrid strokeDasharray="3 3" stroke="#94a3b8" opacity={0.25} />
                     <XAxis dataKey="label" tick={{ fontSize: 12 }} />
                     <YAxis tick={{ fontSize: 12 }} />
-                    <Tooltip />
+                    <Tooltip
+                      contentStyle={{
+                        backgroundColor: 'var(--nx-tooltip-bg)',
+                        border: '1px solid var(--nx-tooltip-border)',
+                        borderRadius: '0.5rem',
+                        color: 'var(--nx-text)',
+                        boxShadow: '0 8px 24px rgba(15, 23, 42, 0.14)',
+                      }}
+                      labelStyle={{ color: 'var(--nx-text)', fontWeight: 600 }}
+                      itemStyle={{ color: 'var(--nx-text-muted)' }}
+                    />
                     <Bar
                       dataKey="value"
                       name={result.blueprint.unit || 'Value'}

@@ -1207,7 +1207,7 @@ export function MultiAgentView({
                           <span className="font-medium text-slate-900 dark:text-slate-100">
                             {slot.roleDisplayName}
                           </span>{' '}
-                          <span className="text-slate-400">· {slot.modelCode}</span>
+                          <span className="text-slate-500 dark:text-slate-400">· {slot.modelCode}</span>
                         </li>
                       ))}
                     </ul>

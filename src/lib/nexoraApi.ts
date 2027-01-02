@@ -604,22 +604,48 @@ export const nexoraApi = {
       method: 'DELETE',
     }),
 
-  // Plans & Billing (Free ₹0 / Pro ₹20 INR per month)
+  // Plans & Billing (Free ₹0 / Pro ₹20 INR per month — Demo Mode & Razorpay Mode)
   getPlans: () =>
     apiJson<{
       plans: unknown[];
+      authenticated?: boolean;
       currentTier: 'FREE' | 'PRO';
       billingMode: string;
+      subscriptionStatus?: 'FREE' | 'ACTIVE' | 'CANCELLED' | 'EXPIRED';
+      demoUsed?: boolean;
+      demoEligible?: boolean;
+      demoActivatedAt?: string;
+      demoExpiresAt?: string;
       razorpayConfigured: boolean;
       razorpayMode?: 'unconfigured' | 'test' | 'live' | 'invalid-prefix';
       webhookConfigured?: boolean;
       subscription?: {
+        mode?: 'demo' | 'razorpay';
+        status?: 'ACTIVE' | 'CANCELLED' | 'EXPIRED';
         paymentId: string;
         orderId: string;
         activatedAt: string;
         expiresAt: string;
+        cancelledAt?: string;
         amountInr: number;
       } | null;
+      history?: {
+        eventId: string;
+        ownerId: string;
+        eventType: 'DEMO_ACTIVATED' | 'RAZORPAY_ACTIVATED' | 'RAZORPAY_RENEWED' | 'CANCELLED' | 'EXPIRED';
+        paymentMode: 'DEMO' | 'RAZORPAY' | 'SYSTEM';
+        planTier: 'FREE' | 'PRO';
+        status: 'ACTIVE' | 'CANCELLED' | 'EXPIRED';
+        amountInr: number;
+        currency: 'INR';
+        orderId?: string;
+        paymentId?: string;
+        activatedAt: string;
+        expiresAt?: string;
+        cancelledAt?: string;
+        note?: string;
+        serverReceiptSig: string;
+      }[];
       usage: { used: number; limit: number };
       mediaUsage: {
         ttsUsed: number;
@@ -635,18 +661,42 @@ export const nexoraApi = {
       };
     }>('/api/v1/plans'),
 
-  upgradeToPro: () =>
+  activateDemoPro: () =>
     apiJson<{
-      upgraded?: boolean;
-      previewActivation?: boolean;
-      checkoutRequired?: boolean;
-      keyId?: string;
-      orderId?: string;
-      amountPaise?: number;
-      currency?: string;
-      priceInr?: number;
-      currentTier?: 'PRO';
-      billingMode?: string;
+      upgraded: boolean;
+      demoActivation: boolean;
+      checkoutRequired: boolean;
+      currentTier: 'PRO';
+      billingMode: string;
+      subscriptionStatus: 'ACTIVE';
+      demoUsed: boolean;
+      demoEligible: boolean;
+      subscription?: {
+        mode?: 'demo' | 'razorpay';
+        status?: 'ACTIVE' | 'CANCELLED' | 'EXPIRED';
+        paymentId: string;
+        orderId: string;
+        activatedAt: string;
+        expiresAt: string;
+        amountInr: number;
+      } | null;
+      history?: {
+        eventId: string;
+        ownerId: string;
+        eventType: 'DEMO_ACTIVATED' | 'RAZORPAY_ACTIVATED' | 'RAZORPAY_RENEWED' | 'CANCELLED' | 'EXPIRED';
+        paymentMode: 'DEMO' | 'RAZORPAY' | 'SYSTEM';
+        planTier: 'FREE' | 'PRO';
+        status: 'ACTIVE' | 'CANCELLED' | 'EXPIRED';
+        amountInr: number;
+        currency: 'INR';
+        orderId?: string;
+        paymentId?: string;
+        activatedAt: string;
+        expiresAt?: string;
+        cancelledAt?: string;
+        note?: string;
+        serverReceiptSig: string;
+      }[];
       usage?: { used: number; limit: number };
       mediaUsage?: {
         ttsUsed: number;
@@ -660,20 +710,29 @@ export const nexoraApi = {
         imageGenUsed?: number;
         imageGenLimit?: number;
       };
-      message?: string;
-    }>('/api/v1/plans/upgrade', { method: 'POST' }),
+      firestoreSync?: import('./firestoreStore').FirestoreBillingSyncInput;
+      message: string;
+    }>('/api/v1/plans/demo/activate', { method: 'POST' }),
 
-  verifyProPayment: (payload: {
-    razorpay_order_id: string;
-    razorpay_payment_id: string;
-    razorpay_signature: string;
-  }) =>
+  upgradeToPro: (mode: 'razorpay' | 'demo' = 'razorpay') =>
     apiJson<{
-      verified: boolean;
-      alreadyProcessed?: boolean;
-      currentTier: 'PRO';
-      billingMode: string;
+      upgraded?: boolean;
+      demoActivation?: boolean;
+      previewActivation?: boolean;
+      checkoutRequired?: boolean;
+      keyId?: string;
+      orderId?: string;
+      amountPaise?: number;
+      currency?: string;
+      priceInr?: number;
+      currentTier?: 'PRO';
+      billingMode?: string;
+      subscriptionStatus?: 'FREE' | 'ACTIVE' | 'CANCELLED' | 'EXPIRED';
+      demoUsed?: boolean;
+      demoEligible?: boolean;
       subscription?: {
+        mode?: 'demo' | 'razorpay';
+        status?: 'ACTIVE' | 'CANCELLED' | 'EXPIRED';
         paymentId: string;
         orderId: string;
         activatedAt: string;
@@ -693,18 +752,53 @@ export const nexoraApi = {
         imageGenUsed?: number;
         imageGenLimit?: number;
       };
+      firestoreSync?: import('./firestoreStore').FirestoreBillingSyncInput;
       message?: string;
-    }>('/api/v1/plans/verify-payment', {
+    }>('/api/v1/plans/upgrade', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
+      body: JSON.stringify({ mode }),
     }),
 
-  downgradeToFree: () =>
+  verifyProPayment: (payload: {
+    razorpay_order_id: string;
+    razorpay_payment_id: string;
+    razorpay_signature: string;
+  }) =>
     apiJson<{
-      downgraded: boolean;
-      currentTier: 'FREE';
+      verified: boolean;
+      alreadyProcessed?: boolean;
+      currentTier: 'PRO';
       billingMode: string;
+      subscriptionStatus?: 'FREE' | 'ACTIVE' | 'CANCELLED' | 'EXPIRED';
+      demoUsed?: boolean;
+      demoEligible?: boolean;
+      subscription?: {
+        mode?: 'demo' | 'razorpay';
+        status?: 'ACTIVE' | 'CANCELLED' | 'EXPIRED';
+        paymentId: string;
+        orderId: string;
+        activatedAt: string;
+        expiresAt: string;
+        amountInr: number;
+      } | null;
+      history?: {
+        eventId: string;
+        ownerId: string;
+        eventType: 'DEMO_ACTIVATED' | 'RAZORPAY_ACTIVATED' | 'RAZORPAY_RENEWED' | 'CANCELLED' | 'EXPIRED';
+        paymentMode: 'DEMO' | 'RAZORPAY' | 'SYSTEM';
+        planTier: 'FREE' | 'PRO';
+        status: 'ACTIVE' | 'CANCELLED' | 'EXPIRED';
+        amountInr: number;
+        currency: 'INR';
+        orderId?: string;
+        paymentId?: string;
+        activatedAt: string;
+        expiresAt?: string;
+        cancelledAt?: string;
+        note?: string;
+        serverReceiptSig: string;
+      }[];
       usage?: { used: number; limit: number };
       mediaUsage?: {
         ttsUsed: number;
@@ -718,8 +812,112 @@ export const nexoraApi = {
         imageGenUsed?: number;
         imageGenLimit?: number;
       };
+      firestoreSync?: import('./firestoreStore').FirestoreBillingSyncInput;
+      message?: string;
+    }>('/api/v1/plans/verify-payment', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+
+  cancelSubscription: () =>
+    apiJson<{
+      cancelled: boolean;
+      downgraded: boolean;
+      currentTier: 'FREE';
+      billingMode: string;
+      subscriptionStatus: 'CANCELLED';
+      demoUsed?: boolean;
+      demoEligible?: boolean;
+      subscription?: {
+        mode?: 'demo' | 'razorpay';
+        status?: 'ACTIVE' | 'CANCELLED' | 'EXPIRED';
+        paymentId: string;
+        orderId: string;
+        activatedAt: string;
+        expiresAt: string;
+        cancelledAt?: string;
+        amountInr: number;
+      } | null;
+      history?: {
+        eventId: string;
+        ownerId: string;
+        eventType: 'DEMO_ACTIVATED' | 'RAZORPAY_ACTIVATED' | 'RAZORPAY_RENEWED' | 'CANCELLED' | 'EXPIRED';
+        paymentMode: 'DEMO' | 'RAZORPAY' | 'SYSTEM';
+        planTier: 'FREE' | 'PRO';
+        status: 'ACTIVE' | 'CANCELLED' | 'EXPIRED';
+        amountInr: number;
+        currency: 'INR';
+        orderId?: string;
+        paymentId?: string;
+        activatedAt: string;
+        expiresAt?: string;
+        cancelledAt?: string;
+        note?: string;
+        serverReceiptSig: string;
+      }[];
+      usage?: { used: number; limit: number };
+      mediaUsage?: {
+        ttsUsed: number;
+        ttsLimit: number;
+        transcribeUsed: number;
+        transcribeLimit: number;
+        visionUsed: number;
+        visionLimit: number;
+        visualUsed: number;
+        visualLimit: number;
+        imageGenUsed?: number;
+        imageGenLimit?: number;
+      };
+      firestoreSync?: import('./firestoreStore').FirestoreBillingSyncInput;
+      message?: string;
+    }>('/api/v1/plans/cancel', { method: 'POST' }),
+
+  downgradeToFree: () =>
+    apiJson<{
+      downgraded: boolean;
+      cancelled?: boolean;
+      currentTier: 'FREE';
+      billingMode: string;
+      subscriptionStatus?: 'CANCELLED' | 'FREE';
+      demoUsed?: boolean;
+      demoEligible?: boolean;
+      usage?: { used: number; limit: number };
+      mediaUsage?: {
+        ttsUsed: number;
+        ttsLimit: number;
+        transcribeUsed: number;
+        transcribeLimit: number;
+        visionUsed: number;
+        visionLimit: number;
+        visualUsed: number;
+        visualLimit: number;
+        imageGenUsed?: number;
+        imageGenLimit?: number;
+      };
+      firestoreSync?: import('./firestoreStore').FirestoreBillingSyncInput;
       message?: string;
     }>('/api/v1/plans/downgrade', { method: 'POST' }),
+
+  getSubscriptionHistory: () =>
+    apiJson<{
+      currentTier: 'FREE' | 'PRO';
+      billingMode: string;
+      subscriptionStatus: 'FREE' | 'ACTIVE' | 'CANCELLED' | 'EXPIRED';
+      demoUsed: boolean;
+      demoEligible: boolean;
+      subscription: {
+        mode?: 'demo' | 'razorpay';
+        status?: 'ACTIVE' | 'CANCELLED' | 'EXPIRED';
+        paymentId: string;
+        orderId: string;
+        activatedAt: string;
+        expiresAt: string;
+        cancelledAt?: string;
+        amountInr: number;
+      } | null;
+      history: import('./firestoreStore').StoredSubscriptionHistoryRecord[];
+    }>('/api/v1/plans/history'),
 
   // Media Studio (Visual Explanations, Audio TTS, Transcription & Free-tier Vision Analysis)
   generateVisualExplanation: (payload: {

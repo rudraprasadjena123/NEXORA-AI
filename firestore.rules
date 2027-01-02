@@ -134,6 +134,57 @@ service cloud.firestore {
         && data.createdAt is timestamp;
     }
 
+    function isValidBillingState(data, userId) {
+      return data.ownerId is string
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isValidId(data.ownerId)
+        && data.demoUsed is bool
+        && (!('demoActivatedAt' in data) || (data.demoActivatedAt is string && data.demoActivatedAt.size() <= 40))
+        && (!('demoExpiresAt' in data) || (data.demoExpiresAt is string && data.demoExpiresAt.size() <= 40))
+        && data.lastKnownTier is string
+        && data.lastKnownTier in ['FREE', 'PRO']
+        && data.lastBillingMode is string
+        && data.lastBillingMode in ['free', 'demo', 'razorpay']
+        && data.lastStatus is string
+        && data.lastStatus in ['FREE', 'ACTIVE', 'CANCELLED', 'EXPIRED']
+        && (!('lastExpiresAt' in data) || (data.lastExpiresAt is string && data.lastExpiresAt.size() <= 40))
+        && (!('lastReceiptSig' in data) || (data.lastReceiptSig is string && data.lastReceiptSig.size() <= 128 && data.lastReceiptSig.matches('^[a-f0-9]+$')))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSubscriptionHistoryEvent(data, userId) {
+      return data.ownerId is string
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isValidId(data.ownerId)
+        && data.eventType is string
+        && data.eventType in ['DEMO_ACTIVATED', 'RAZORPAY_ACTIVATED', 'RAZORPAY_RENEWED', 'CANCELLED', 'EXPIRED']
+        && data.paymentMode is string
+        && data.paymentMode in ['DEMO', 'RAZORPAY', 'SYSTEM']
+        && data.planTier is string
+        && data.planTier in ['FREE', 'PRO']
+        && data.status is string
+        && data.status in ['ACTIVE', 'CANCELLED', 'EXPIRED']
+        && data.amountInr is int
+        && data.amountInr in [0, 20]
+        && data.currency is string
+        && data.currency == 'INR'
+        && (!('orderId' in data) || (data.orderId is string && data.orderId.size() <= 128))
+        && (!('paymentId' in data) || (data.paymentId is string && data.paymentId.size() <= 128))
+        && data.activatedAt is string
+        && data.activatedAt.size() >= 10
+        && data.activatedAt.size() <= 40
+        && (!('expiresAt' in data) || (data.expiresAt is string && data.expiresAt.size() <= 40))
+        && (!('cancelledAt' in data) || (data.cancelledAt is string && data.cancelledAt.size() <= 40))
+        && (!('note' in data) || (data.note is string && data.note.size() <= 280))
+        && data.serverReceiptSig is string
+        && data.serverReceiptSig.size() == 64
+        && data.serverReceiptSig.matches('^[a-f0-9]+$')
+        && data.createdAt is timestamp;
+    }
+
     // --- Collection: /users/{userId} (Strict PII Isolation, no blanket list) ---
     match /users/{userId} {
       allow get: if isValidId(userId) && isOwner(userId);
@@ -246,6 +297,72 @@ service cloud.firestore {
 
         allow update: if false;
         allow delete: if isValidId(userId) && isValidId(logId) && isOwner(userId);
+      }
+
+      // --- Subcollection: /users/{userId}/billingState/{stateId} (Monotonic demoUsed, non-deletable) ---
+      match /billingState/{stateId} {
+        allow get: if isValidId(userId) && stateId == 'current' && isOwner(userId);
+        allow list: if false;
+
+        allow create: if isValidId(userId)
+          && stateId == 'current'
+          && isOwner(userId)
+          && incoming().keys().hasAll([
+            'ownerId', 'demoUsed', 'lastKnownTier', 'lastBillingMode',
+            'lastStatus', 'createdAt', 'updatedAt'
+          ])
+          && incoming().keys().hasOnly([
+            'ownerId', 'demoUsed', 'demoActivatedAt', 'demoExpiresAt',
+            'lastKnownTier', 'lastBillingMode', 'lastStatus',
+            'lastExpiresAt', 'lastReceiptSig', 'createdAt', 'updatedAt'
+          ])
+          && isValidBillingState(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId));
+
+        allow update: if isValidId(userId)
+          && stateId == 'current'
+          && isOwner(userId)
+          && isValidBillingState(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          // Monotonic one-time demo flag: once true, can never be reset back to false
+          && (existing().demoUsed == false || incoming().demoUsed == true)
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'demoUsed', 'demoActivatedAt', 'demoExpiresAt',
+            'lastKnownTier', 'lastBillingMode', 'lastStatus',
+            'lastExpiresAt', 'lastReceiptSig', 'updatedAt'
+          ]);
+
+        allow delete: if false;
+      }
+
+      // --- Subcollection: /users/{userId}/subscriptionHistory/{eventId} (Immutable append-only audit log) ---
+      match /subscriptionHistory/{eventId} {
+        allow get: if isValidId(userId) && isValidId(eventId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+
+        allow create: if isValidId(userId)
+          && isValidId(eventId)
+          && isOwner(userId)
+          && incoming().keys().hasAll([
+            'ownerId', 'eventType', 'paymentMode', 'planTier', 'status',
+            'amountInr', 'currency', 'activatedAt', 'serverReceiptSig', 'createdAt'
+          ])
+          && incoming().keys().hasOnly([
+            'ownerId', 'eventType', 'paymentMode', 'planTier', 'status',
+            'amountInr', 'currency', 'orderId', 'paymentId',
+            'activatedAt', 'expiresAt', 'cancelledAt', 'note',
+            'serverReceiptSig', 'createdAt'
+          ])
+          && isValidSubscriptionHistoryEvent(incoming(), userId)
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId));
+
+        allow update: if false;
+        allow delete: if false;
       }
     }
   }
