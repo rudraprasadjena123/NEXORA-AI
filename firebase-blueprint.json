@@ -34,7 +34,7 @@
         },
         "plan": {
           "type": "string",
-          "enum": ["Free Tier (Multi-Model)"]
+          "enum": ["Free Tier (Multi-Model)", "FREE", "PRO"]
         },
         "dailyLimit": {
           "type": "number",
@@ -165,7 +165,7 @@
         },
         "requestType": {
           "type": "string",
-          "enum": ["ARENA", "JUDGE", "DEBATE", "DOC_QA"]
+          "enum": ["ARENA", "JUDGE", "DEBATE", "DOC_QA", "AUDIO_TTS", "AUDIO_TRANSCRIBE", "IMAGE_ANALYZE"]
         },
         "outcome": {
           "type": "string",

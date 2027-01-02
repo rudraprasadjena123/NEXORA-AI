@@ -5,17 +5,25 @@ import {
   Check,
   CheckCircle2,
   Copy,
+  Download,
+  ExternalLink,
   Globe,
+  Image as ImageIcon,
   Loader2,
   RefreshCw,
   Scale,
+  Search,
   Send,
   Square,
+  Wand2,
+  X,
   XCircle,
 } from 'lucide-react';
 import { apiFetch, extractApiErrorMessage, isRemoteBackendConfigured } from '../lib/apiClient';
-import { nexoraApi, type ResearchHitDto } from '../lib/nexoraApi';
+import { nexoraApi, type ReferenceImageHit, type ResearchHitDto } from '../lib/nexoraApi';
 import { FormattedResponse } from './FormattedResponse';
+import { getPlanDefinition, type PlanTier } from '../lib/plans';
+import type { MediaUsageState } from './UpgradeModal';
 
 type TaskCategory =
   | 'general'
@@ -72,6 +80,10 @@ interface ArenaAskResult {
 interface ArenaViewProps {
   defaultTaskCategory?: TaskCategory;
   userId?: string | null;
+  planTier?: PlanTier;
+  onOpenUpgrade?: () => void;
+  onMediaUsageUpdate?: (next: MediaUsageState) => void;
+  onOpenImageStudio?: () => void;
   onResultReady?: (
     question: string,
     responses: ProviderResponse[],
@@ -150,21 +162,33 @@ type StreamEvent =
       error: string;
     };
 
-export function ArenaView({ defaultTaskCategory = 'general', userId, onResultReady, onOpenComparison }: ArenaViewProps) {
+export function ArenaView({
+  defaultTaskCategory = 'general',
+  userId,
+  planTier = 'FREE',
+  onOpenUpgrade,
+  onMediaUsageUpdate,
+  onOpenImageStudio,
+  onResultReady,
+  onOpenComparison,
+}: ArenaViewProps) {
   const [providers, setProviders] = useState<ProviderHealth[]>([]);
   const [loadingProviders, setLoadingProviders] = useState(true);
   const [providerError, setProviderError] = useState<string | null>(null);
-  const [usage, setUsage] = useState<{ used: number; limit: number }>({ used: 0, limit: 100 });
+  const [usage, setUsage] = useState<{ used: number; limit: number }>({
+    used: 0,
+    limit: getPlanDefinition(planTier).dailyRequestsLimit,
+  });
 
   const [prompt, setPrompt] = useState('');
   const [lastPrompt, setLastPrompt] = useState('');
   const [taskCategory, setTaskCategory] = useState<TaskCategory>(defaultTaskCategory);
   const [autoRoute, setAutoRoute] = useState(true);
-  const [selectedModels, setSelectedModels] = useState<string[]>([
-    'gemini-3.5-flash-lite',
-    'openai/gpt-oss-120b',
-    'openai/gpt-oss-20b',
-  ]);
+  const [selectedModels, setSelectedModels] = useState<string[]>(
+    planTier === 'PRO'
+      ? ['gemini-3.5-flash-lite', 'openai/gpt-oss-120b', 'openai/gpt-oss-20b']
+      : ['gemini-3.5-flash-lite', 'openai/gpt-oss-120b']
+  );
 
   const [submitting, setSubmitting] = useState(false);
   const [streamingModels, setStreamingModels] = useState<Record<string, boolean>>({});
@@ -187,9 +211,102 @@ export function ArenaView({ defaultTaskCategory = 'general', userId, onResultRea
   const rafRef = useRef<number | null>(null);
   const remoteMode = isRemoteBackendConfigured();
 
+  // Inline free image generation & photo search inside Arena (ChatGPT-style)
+  const [inlineImgLoading, setInlineImgLoading] = useState<'generate' | 'search' | null>(null);
+  const [inlineImgError, setInlineImgError] = useState<string | null>(null);
+  const [inlineGenImage, setInlineGenImage] = useState<{
+    dataUrl: string;
+    mimeType: string;
+    providerUsed: 'pollinations' | 'ai-horde';
+    width: number;
+    height: number;
+    prompt: string;
+    seed: number;
+  } | null>(null);
+  const [inlinePhotoHits, setInlinePhotoHits] = useState<ReferenceImageHit[]>([]);
+  const [inlinePhotoQuery, setInlinePhotoQuery] = useState<string | null>(null);
+
+  const looksLikeImageRequest =
+    /\b(generate|create|draw|make|fetch|show|find|paint|sketch|render|give)\b.*\b(image|picture|photo|logo|illustration|poster|wallpaper|drawing|diagram|chart)\b/i.test(
+      prompt
+    );
+
+  const handleInlineGenerateImage = async (overridePrompt?: string) => {
+    const clean = (overridePrompt ?? prompt).trim();
+    if (!clean) {
+      setInlineImgError('Type what image you want in the prompt box first.');
+      return;
+    }
+    setInlineImgError(null);
+    setInlineImgLoading('generate');
+    try {
+      const res = await nexoraApi.generateFreeImage({
+        prompt: clean.slice(0, 600),
+        style: 'digital-art',
+        aspectRatio: '1:1',
+      });
+      setInlineGenImage({
+        dataUrl: `data:${res.mimeType};base64,${res.imageBase64}`,
+        mimeType: res.mimeType,
+        providerUsed: res.providerUsed,
+        width: res.width,
+        height: res.height,
+        prompt: clean,
+        seed: res.seed,
+      });
+      if (res.mediaUsage && onMediaUsageUpdate) {
+        onMediaUsageUpdate(res.mediaUsage);
+      }
+    } catch (err) {
+      setInlineImgError(
+        err instanceof Error
+          ? err.message
+          : 'Free AI image generators are busy. Try Fetch Photos instead.'
+      );
+    } finally {
+      setInlineImgLoading(null);
+    }
+  };
+
+  const handleInlineSearchPhotos = async (overridePrompt?: string) => {
+    const raw = (overridePrompt ?? prompt).trim();
+    if (!raw) {
+      setInlineImgError('Type a topic in the prompt box to fetch real photos.');
+      return;
+    }
+    const clean = raw
+      .replace(/^(please\s+)?(show|fetch|find|search|give|get)\s+(me\s+)?(a\s+|an\s+|some\s+)?(image|picture|photo|diagram|illustration)s?\s+(of\s+)?/i, '')
+      .trim()
+      .slice(0, 120) || raw.slice(0, 120);
+    setInlineImgError(null);
+    setInlineImgLoading('search');
+    setInlinePhotoQuery(clean);
+    try {
+      const res = await nexoraApi.searchReferenceImages({ query: clean, limit: 4 });
+      setInlinePhotoHits(res.hits ?? []);
+      if (!res.hits || res.hits.length === 0) {
+        setInlineImgError(`No Wikipedia/Wikimedia photos found for "${clean}". Try Generate Image instead.`);
+      }
+    } catch (err) {
+      setInlineImgError(
+        err instanceof Error ? err.message : 'Unable to fetch reference images right now.'
+      );
+    } finally {
+      setInlineImgLoading(null);
+    }
+  };
+
   useEffect(() => {
     setTaskCategory(defaultTaskCategory);
   }, [defaultTaskCategory]);
+
+  useEffect(() => {
+    const planDef = getPlanDefinition(planTier);
+    setSelectedModels((prev) =>
+      prev.length > planDef.maxArenaModels ? prev.slice(0, planDef.maxArenaModels) : prev
+    );
+    setUsage((prev) => ({ ...prev, limit: planDef.dailyRequestsLimit }));
+  }, [planTier]);
 
   useEffect(() => {
     return () => {
@@ -263,7 +380,7 @@ export function ArenaView({ defaultTaskCategory = 'general', userId, onResultRea
   const activeModels = allModels.filter((m) => m.configured && m.tier !== 'api-key');
   const optionalModels = allModels.filter((m) => !m.configured || m.tier === 'api-key');
 
-  const MAX_MANUAL_MODELS = 4;
+  const MAX_MANUAL_MODELS = getPlanDefinition(planTier).maxArenaModels;
 
   const toggleModel = (id: string) => {
     setAutoRoute(false);
@@ -273,7 +390,12 @@ export function ArenaView({ defaultTaskCategory = 'general', userId, onResultRea
       return;
     }
     if (selectedModels.length >= MAX_MANUAL_MODELS) {
-      setAskError(`You can compare up to ${MAX_MANUAL_MODELS} models at once. Deselect one to pick another.`);
+      if (planTier === 'FREE') {
+        setAskError('Free plan compares up to 2 models at once. Upgrade to Pro (₹20/month) to compare up to 4 models.');
+        onOpenUpgrade?.();
+      } else {
+        setAskError(`You can compare up to ${MAX_MANUAL_MODELS} models at once. Deselect one to pick another.`);
+      }
       return;
     }
     setAskError(null);
@@ -903,10 +1025,62 @@ export function ArenaView({ defaultTaskCategory = 'general', userId, onResultRea
           </div>
         )}
 
+        {looksLikeImageRequest && !remoteMode && (
+          <div className="rounded-lg border border-indigo-200 dark:border-indigo-900/70 bg-indigo-50/70 dark:bg-indigo-950/30 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="text-indigo-900 dark:text-indigo-200">
+              Looks like you want a visual! You can generate an AI image or fetch real photos directly here.
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={inlineImgLoading !== null}
+                onClick={() => void handleInlineGenerateImage()}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white font-medium cursor-pointer"
+              >
+                {inlineImgLoading === 'generate' ? <Loader2 className="w-3 h-3 animate-spin" /> : <Wand2 className="w-3 h-3" />}
+                Generate Image
+              </button>
+              <button
+                type="button"
+                disabled={inlineImgLoading !== null}
+                onClick={() => void handleInlineSearchPhotos()}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-indigo-300 dark:border-indigo-700 bg-white dark:bg-slate-900 text-indigo-700 dark:text-indigo-300 font-medium cursor-pointer"
+              >
+                {inlineImgLoading === 'search' ? <Loader2 className="w-3 h-3 animate-spin" /> : <Search className="w-3 h-3" />}
+                Fetch Photos
+              </button>
+            </div>
+          </div>
+        )}
+
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            Press Ctrl/⌘ + Enter to run. Partial failures stay visible so healthy responses are never lost.
-          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            {!remoteMode && (
+              <>
+                <button
+                  type="button"
+                  disabled={inlineImgLoading !== null || !prompt.trim()}
+                  onClick={() => void handleInlineGenerateImage()}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-50 cursor-pointer"
+                >
+                  {inlineImgLoading === 'generate' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Wand2 className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />}
+                  Generate Image
+                </button>
+                <button
+                  type="button"
+                  disabled={inlineImgLoading !== null || !prompt.trim()}
+                  onClick={() => void handleInlineSearchPhotos()}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-50 cursor-pointer"
+                >
+                  {inlineImgLoading === 'search' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Search className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />}
+                  Fetch Photos
+                </button>
+              </>
+            )}
+            <span className="text-xs text-slate-500 dark:text-slate-400 hidden lg:inline">
+              Ctrl/⌘ + Enter to run models
+            </span>
+          </div>
           <div className="flex items-center gap-2 shrink-0">
             {submitting && (
               <button
@@ -929,6 +1103,110 @@ export function ArenaView({ defaultTaskCategory = 'general', userId, onResultRea
           </div>
         </div>
       </form>
+
+      {/* Inline AI Image / Reference Photo Results */}
+      {(inlineImgError || inlineGenImage || inlinePhotoHits.length > 0) && (
+        <section className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 p-4 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800 pb-2">
+            <div className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-slate-100">
+              <ImageIcon className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+              <span>Images &amp; Visuals</span>
+            </div>
+            <div className="flex items-center gap-2">
+              {onOpenImageStudio && (
+                <button
+                  type="button"
+                  onClick={onOpenImageStudio}
+                  className="text-xs text-indigo-600 dark:text-indigo-400 hover:underline font-medium cursor-pointer"
+                >
+                  Open Image Studio
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setInlineImgError(null);
+                  setInlineGenImage(null);
+                  setInlinePhotoHits([]);
+                }}
+                className="p-1 rounded text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                aria-label="Clear images"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+
+          {inlineImgError && (
+            <div className="rounded-lg border border-amber-200 dark:border-amber-900/70 bg-amber-50 dark:bg-amber-950/30 p-3 text-xs text-amber-800 dark:text-amber-300">
+              {inlineImgError}
+            </div>
+          )}
+
+          {inlineGenImage && (
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+                <span>
+                  AI Generated ({inlineGenImage.providerUsed === 'pollinations' ? 'Pollinations Free' : 'AI Horde SD'}) · {inlineGenImage.width}×{inlineGenImage.height}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const ext = inlineGenImage.mimeType === 'image/png' ? 'png' : inlineGenImage.mimeType === 'image/webp' ? 'webp' : 'jpg';
+                    const a = document.createElement('a');
+                    a.href = inlineGenImage.dataUrl;
+                    a.download = `nexora-image-${inlineGenImage.seed}.${ext}`;
+                    a.click();
+                  }}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                >
+                  <Download className="w-3 h-3" />
+                  Download
+                </button>
+              </div>
+              <div className="flex justify-center rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 p-2">
+                <img
+                  src={inlineGenImage.dataUrl}
+                  alt={inlineGenImage.prompt}
+                  className="max-h-96 rounded object-contain"
+                />
+              </div>
+            </div>
+          )}
+
+          {inlinePhotoHits.length > 0 && (
+            <div className="space-y-2">
+              <div className="text-xs text-slate-500 dark:text-slate-400">
+                Real reference photos &amp; diagrams for <strong>{inlinePhotoQuery}</strong> (Wikimedia / Wikipedia)
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                {inlinePhotoHits.map((hit) => (
+                  <a
+                    key={`${hit.title}-${hit.pageUrl}`}
+                    href={hit.fullImageUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="group rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 overflow-hidden hover:border-indigo-400 transition-colors"
+                  >
+                    <div className="h-32 bg-white dark:bg-slate-900 flex items-center justify-center p-1.5 border-b border-slate-200 dark:border-slate-800">
+                      <img
+                        src={hit.thumbnailUrl}
+                        alt={hit.title}
+                        loading="lazy"
+                        className="max-h-full max-w-full object-contain"
+                      />
+                    </div>
+                    <div className="p-2 flex items-center justify-between gap-1 text-[11px] font-medium text-slate-800 dark:text-slate-200">
+                      <span className="truncate">{hit.title}</span>
+                      <ExternalLink className="w-3 h-3 shrink-0 text-slate-400 group-hover:text-indigo-500" />
+                    </div>
+                  </a>
+                ))}
+              </div>
+            </div>
+          )}
+        </section>
+      )}
 
       {/* Results Area */}
       {result && (

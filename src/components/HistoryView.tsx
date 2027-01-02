@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Download, Pin, Search, Trash2, Edit3, Check, X, FolderOpen } from 'lucide-react';
 import type { ProviderResponse } from './ArenaView';
 import type { DebateRunResult, JudgeEvaluationResult } from './ComparisonView';
+import type { PlanTier } from '../lib/plans';
 
 export interface SavedConversation {
   id: string;
@@ -19,6 +20,8 @@ export interface SavedConversation {
 interface HistoryViewProps {
   conversations: SavedConversation[];
   syncLabel?: string;
+  planTier?: PlanTier;
+  onOpenUpgrade?: () => void;
   onRename: (id: string, title: string) => void;
   onTogglePin: (id: string) => void;
   onDelete: (id: string) => void;
@@ -28,6 +31,8 @@ interface HistoryViewProps {
 export function HistoryView({
   conversations,
   syncLabel = 'Stored locally in your browser preview (zero API keys stored).',
+  planTier = 'FREE',
+  onOpenUpgrade,
   onRename,
   onTogglePin,
   onDelete,
@@ -74,6 +79,20 @@ export function HistoryView({
     const a = document.createElement('a');
     a.href = url;
     a.download = `${conv.title.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 40) || 'conversation'}.md`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const exportJson = (conv: SavedConversation) => {
+    if (planTier !== 'PRO') {
+      onOpenUpgrade?.();
+      return;
+    }
+    const blob = new Blob([JSON.stringify(conv, null, 2)], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${conv.title.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 40) || 'conversation'}.json`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -211,8 +230,22 @@ export function HistoryView({
                   onClick={() => exportMarkdown(conv)}
                   className="p-2 rounded-md border border-slate-200 dark:border-slate-700 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
                   aria-label="Export Markdown"
+                  title="Export Markdown"
                 >
                   <Download className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => exportJson(conv)}
+                  className={`px-2 py-1.5 rounded-md border text-[11px] font-mono cursor-pointer ${
+                    planTier === 'PRO'
+                      ? 'border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-50 dark:hover:bg-indigo-950/40'
+                      : 'border-slate-200 dark:border-slate-700 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
+                  }`}
+                  aria-label="Export JSON"
+                  title={planTier === 'PRO' ? 'Export JSON' : 'JSON export requires Pro (₹20/month)'}
+                >
+                  JSON
                 </button>
                 <button
                   type="button"

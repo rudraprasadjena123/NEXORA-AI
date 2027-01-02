@@ -46,43 +46,40 @@ const HOW_IT_WORKS = [
 
 const PRICING_TIERS = [
   {
-    name: 'Starter',
-    audience: 'For individual exploration',
-    price: '$0',
-    cadence: 'per month',
+    name: 'Free',
+    audience: 'For everyday exploration & quick comparisons',
+    price: '₹0',
+    cadence: 'forever free',
     cta: 'Start Free',
     limits: [
-      { label: 'Daily requests', value: '50 / day' },
+      { label: 'Daily AI requests', value: '20 / day' },
+      { label: 'Arena models per query', value: 'Up to 2 models' },
+      { label: 'Multi-Agent teams', value: '2 agents (Parallel & Seq)' },
       { label: 'Debate rebuttal rounds', value: '1 round max' },
-      { label: 'Document upload limit', value: '10 MB / file' },
-      { label: 'Provider keys (BYOK)', value: 'AES-256 encrypted' },
+      { label: 'Document & audio upload', value: '5 MB / file' },
+      { label: 'Audio TTS (single speaker)', value: '5 clips / day (400 chars)' },
+      { label: 'Audio transcription', value: '3 clips / day' },
+      { label: 'Vision image analysis', value: '5 / day' },
+      { label: 'History export', value: 'Markdown only' },
     ],
   },
   {
     name: 'Pro',
-    audience: 'For researchers & engineers',
-    price: '$19',
-    cadence: 'per month (planned)',
-    cta: 'Request Pro Access',
+    audience: 'Full multi-agent, voice & vision power',
+    price: '₹20',
+    cadence: 'per month (INR)',
+    cta: 'Get Pro for ₹20/mo',
     highlighted: true,
     limits: [
-      { label: 'Daily requests', value: '500 / day' },
+      { label: 'Daily AI requests', value: '500 / day' },
+      { label: 'Arena models per query', value: 'Up to 4 models' },
+      { label: 'Multi-Agent teams', value: '2, 4, 6 & 8 (all 5 modes)' },
       { label: 'Debate rebuttal rounds', value: 'Up to 2 rounds' },
-      { label: 'Document upload limit', value: '50 MB / file' },
+      { label: 'Document & audio upload', value: '10 MB / file' },
+      { label: 'Audio TTS + Dual-Speaker', value: '100 clips / day (4,000 chars)' },
+      { label: 'Audio transcription', value: '50 clips / day' },
+      { label: 'Vision image analysis', value: '50 / day (Gemini Helium)' },
       { label: 'History export', value: 'Markdown & JSON' },
-    ],
-  },
-  {
-    name: 'Team',
-    audience: 'For engineering groups',
-    price: '$49',
-    cadence: 'per seat / month (planned)',
-    cta: 'Create Workspace',
-    limits: [
-      { label: 'Daily requests', value: 'Custom org cap' },
-      { label: 'Role-based access', value: 'User & Admin roles' },
-      { label: 'Usage audit logs', value: 'Full exportable log' },
-      { label: 'Deployment mode', value: 'Self-hosted option' },
     ],
   },
 ];
@@ -330,13 +327,13 @@ export function LandingPage({
         <section id="pricing" className="border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/40 py-16 sm:py-20">
           <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
             <div className="space-y-2 max-w-2xl">
-              <p className="text-sm font-medium text-indigo-600 dark:text-indigo-400">Planned Tiers</p>
+              <p className="text-sm font-medium text-indigo-600 dark:text-indigo-400">Simple Pricing</p>
               <h2 className="text-2xl sm:text-3xl font-semibold tracking-tight text-slate-900 dark:text-slate-50">
-                Explicit limits designed around real provider costs.
+                Two honest plans in Indian Rupees — Free forever or Pro for ₹20/month.
               </h2>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 max-w-4xl">
               {PRICING_TIERS.map((tier) => (
                 <div
                   key={tier.name}

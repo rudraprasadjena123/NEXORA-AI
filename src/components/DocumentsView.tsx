@@ -3,9 +3,12 @@ import { FileText, Loader2, Trash2, UploadCloud, X } from 'lucide-react';
 import { isRemoteBackendConfigured, ApiError } from '../lib/apiClient';
 import { nexoraApi, type DocumentSummaryDto } from '../lib/nexoraApi';
 import { FormattedResponse } from './FormattedResponse';
+import { getPlanDefinition, type PlanTier } from '../lib/plans';
 
 interface DocumentsViewProps {
   userId?: string | null;
+  planTier?: PlanTier;
+  onOpenUpgrade?: () => void;
   onDocumentAnalyzed?: (entry: {
     filename: string;
     mode: string;
@@ -19,7 +22,6 @@ interface DocumentsViewProps {
   reopenedEntry?: { title: string; question: string; answer: string } | null;
 }
 
-const MAX_BYTES = 10 * 1024 * 1024;
 const PREVIEW_ALLOWED_EXTS = ['.pdf', '.txt', '.md', '.csv'];
 const REMOTE_ALLOWED_EXTS = ['.pdf', '.docx', '.txt', '.md', '.csv'];
 
@@ -33,7 +35,9 @@ function inferMime(file: File): string {
   return 'text/plain';
 }
 
-export function DocumentsView({ userId, onDocumentAnalyzed, reopenedEntry }: DocumentsViewProps) {
+export function DocumentsView({ userId, planTier = 'FREE', onOpenUpgrade, onDocumentAnalyzed, reopenedEntry }: DocumentsViewProps) {
+  const activePlan = getPlanDefinition(planTier);
+  const maxBytes = activePlan.maxDocSizeMb * 1024 * 1024;
   const inputRef = useRef<HTMLInputElement>(null);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [savedDoc, setSavedDoc] = useState<DocumentSummaryDto | null>(null);
@@ -104,8 +108,13 @@ export function DocumentsView({ userId, onDocumentAnalyzed, reopenedEntry }: Doc
       );
       return;
     }
-    if (file.size === 0 || file.size > MAX_BYTES) {
-      setError('File size must be between 1 byte and 10 MB.');
+    if (file.size === 0 || file.size > maxBytes) {
+      setError(
+        planTier === 'FREE'
+          ? `Free plan supports files up to ${activePlan.maxDocSizeMb} MB. Upgrade to Pro (₹20/month) for 10 MB uploads.`
+          : `File size must be between 1 byte and ${activePlan.maxDocSizeMb} MB.`
+      );
+      if (planTier === 'FREE') onOpenUpgrade?.();
       return;
     }
 

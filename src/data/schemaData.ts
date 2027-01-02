@@ -129,9 +129,9 @@ export const TABLES: TableDef[] = [
     columns: [
       { name: 'id', type: 'CHAR(36)', nullable: false, key: 'PK', notes: 'UUID primary key' },
       { name: 'user_id', type: 'CHAR(36)', nullable: false, key: 'UK', notes: 'FK -> users.id (1 active plan)' },
-      { name: 'plan_tier', type: "ENUM('FREE','PRO','TEAM')", nullable: false, defaultValue: "'FREE'", notes: 'Current quota tier' },
+      { name: 'plan_tier', type: "ENUM('FREE','PRO')", nullable: false, defaultValue: "'FREE'", notes: 'Current quota tier (Free ₹0 / Pro ₹20 INR)' },
       { name: 'status', type: "ENUM('ACTIVE','PAST_DUE','CANCELLED')", nullable: false, defaultValue: "'ACTIVE'", notes: 'Billing state' },
-      { name: 'daily_request_limit', type: 'INT UNSIGNED', nullable: false, defaultValue: '50', notes: 'Hard daily call ceiling' },
+      { name: 'daily_request_limit', type: 'INT UNSIGNED', nullable: false, defaultValue: '20', notes: 'Hard daily call ceiling (20 Free / 500 Pro)' },
       { name: 'monthly_token_budget', type: 'BIGINT UNSIGNED', nullable: false, defaultValue: '500000', notes: 'Combined token budget' },
       { name: 'period_start', type: 'TIMESTAMP', nullable: false, notes: 'Billing cycle start' },
       { name: 'period_end', type: 'TIMESTAMP', nullable: false, notes: 'Billing cycle end' },

@@ -67,7 +67,7 @@ service cloud.firestore {
         && isValidTaskCategory(data.defaultTaskCategory)
         && isValidTheme(data.themePreference)
         && data.plan is string
-        && data.plan == 'Free Tier (Multi-Model)'
+        && data.plan in ['Free Tier (Multi-Model)', 'FREE', 'PRO']
         && data.dailyLimit is int
         && data.dailyLimit == 100
         && data.dailyUsed is int
@@ -118,7 +118,7 @@ service cloud.firestore {
         && data.modelId.size() >= 1
         && data.modelId.size() <= 120
         && data.requestType is string
-        && data.requestType in ['ARENA', 'JUDGE', 'DEBATE', 'DOC_QA']
+        && data.requestType in ['ARENA', 'JUDGE', 'DEBATE', 'DOC_QA', 'AUDIO_TTS', 'AUDIO_TRANSCRIBE', 'IMAGE_ANALYZE']
         && data.outcome is string
         && data.outcome in ['SUCCESS', 'TIMEOUT', 'RATE_LIMITED', 'UNCONFIGURED', 'ERROR']
         && data.latencyMs is number

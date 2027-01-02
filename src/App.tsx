@@ -8,6 +8,7 @@ import {
   BarChart3,
   ChevronDown,
   ChevronRight,
+  Crown,
   Database,
   FileText,
   FolderTree,
@@ -27,6 +28,7 @@ import {
   Settings,
   Sun,
   Users,
+  Volume2,
   X,
 } from 'lucide-react';
 import { LandingPage } from './components/LandingPage';
@@ -50,6 +52,8 @@ import { nexoraApi, type ConversationDetailResponseDto, type ConversationDto } f
 import type { DebateRunResult, JudgeEvaluationResult } from './components/ComparisonView';
 import type { SavedConversation } from './components/HistoryView';
 import type { ProfileTaskCategory, ProfileThemePreference } from './components/ProfileView';
+import { UpgradeModal, type MediaUsageState, type SubscriptionInfo } from './components/UpgradeModal';
+import { getPlanDefinition, type PlanTier } from './lib/plans';
 
 function mapRemoteConversationSummary(dto: ConversationDto): SavedConversation {
   const mode: SavedConversation['mode'] =
@@ -174,12 +178,16 @@ const Phase2BackendView = lazy(() =>
 const MultiAgentView = lazy(() =>
   import('./components/MultiAgentView').then((m) => ({ default: m.MultiAgentView }))
 );
+const MediaStudioView = lazy(() =>
+  import('./components/MediaStudioView').then((m) => ({ default: m.MediaStudioView }))
+);
 const ProfileView = lazy(() =>
   import('./components/ProfileView').then((m) => ({ default: m.ProfileView }))
 );
 
 const SECTION_PREFETCHERS: Partial<Record<SectionKey, () => Promise<unknown>>> = {
   multiagent: () => import('./components/MultiAgentView'),
+  media: () => import('./components/MediaStudioView'),
   compare: () => import('./components/ComparisonView'),
   documents: () => import('./components/DocumentsView'),
   history: () => import('./components/HistoryView'),
@@ -202,6 +210,7 @@ type SectionKey =
   | 'dashboard'
   | 'arena'
   | 'multiagent'
+  | 'media'
   | 'compare'
   | 'documents'
   | 'history'
@@ -228,11 +237,12 @@ const PREFERENCES_STORAGE_KEY = 'nexora-preferences-v1';
 const NAV_ITEMS: NavItem[] = [
   { key: 'arena', label: 'AI Arena', subtitle: 'Multi-model live router', icon: GitCompare, group: 'Workspace' },
   { key: 'multiagent', label: 'Multi-Agent Studio', subtitle: '2–8 role teams & synthesis', icon: Users, group: 'Workspace' },
+  { key: 'media', label: 'Audio & Vision', subtitle: 'AI images, diagrams & TTS', icon: Volume2, group: 'Workspace' },
   { key: 'compare', label: 'Judge & Debate', subtitle: 'Disagreements & rubric', icon: Scale, group: 'Workspace' },
   { key: 'documents', label: 'Documents', subtitle: 'PDF/TXT summary & Q&A', icon: FileText, group: 'Workspace' },
   { key: 'history', label: 'History', subtitle: 'Saved sessions & exports', icon: History, group: 'Workspace' },
   { key: 'usage', label: 'Usage Analytics', subtitle: 'Calls, latency & quota', icon: BarChart3, group: 'Workspace' },
-  { key: 'profile', label: 'Profile Settings', subtitle: 'Account & preferences', icon: Settings, group: 'Workspace' },
+  { key: 'profile', label: 'Profile Settings', subtitle: 'Account & plans', icon: Settings, group: 'Workspace' },
   { key: 'dashboard', label: 'Dashboard', subtitle: 'Overview & readiness', icon: LayoutDashboard, group: 'Workspace' },
   { key: 'phase2', label: 'Backend & Auth', subtitle: 'Spring Boot, Flyway & JWT', icon: Server, group: 'Developer' },
   { key: 'architecture', label: 'Architecture', subtitle: 'Layers, Router & Security', icon: Layers, group: 'Developer' },
@@ -252,7 +262,26 @@ function NexoraAppShell() {
 
   const [profileDisplayName, setProfileDisplayName] = useState<string>('Guest');
   const [cloudDailyUsed, setCloudDailyUsed] = useState<number>(0);
-  const [cloudDailyLimit, setCloudDailyLimit] = useState<number>(100);
+  const [cloudDailyLimit, setCloudDailyLimit] = useState<number>(getPlanDefinition('FREE').dailyRequestsLimit);
+  const [planTier, setPlanTier] = useState<PlanTier>('FREE');
+  const [billingMode, setBillingMode] = useState<string>('free');
+  const [razorpayConfigured, setRazorpayConfigured] = useState(false);
+  const [razorpayMode, setRazorpayMode] = useState<'unconfigured' | 'test' | 'live' | 'invalid-prefix'>('unconfigured');
+  const [webhookConfigured, setWebhookConfigured] = useState(false);
+  const [subscription, setSubscription] = useState<SubscriptionInfo | null>(null);
+  const [upgradeModalOpen, setUpgradeModalOpen] = useState(false);
+  const [mediaUsage, setMediaUsage] = useState<MediaUsageState>({
+    ttsUsed: 0,
+    ttsLimit: getPlanDefinition('FREE').audioTtsDailyLimit,
+    transcribeUsed: 0,
+    transcribeLimit: getPlanDefinition('FREE').audioTranscribeDailyLimit,
+    visionUsed: 0,
+    visionLimit: getPlanDefinition('FREE').visionDailyLimit,
+    visualUsed: 0,
+    visualLimit: getPlanDefinition('FREE').visualDailyLimit,
+    imageGenUsed: 0,
+    imageGenLimit: getPlanDefinition('FREE').imageGenDailyLimit,
+  });
 
   const [defaultTaskCategory, setDefaultTaskCategory] = useState<ProfileTaskCategory>(() => {
     try {
@@ -366,6 +395,36 @@ function NexoraAppShell() {
       cancelled = true;
     };
   }, [authReady, user?.uid, remoteMode]);
+
+  // Hydrate active 2-plan state (Free ₹0 / Pro ₹20 INR) & media quotas from Express server
+  useEffect(() => {
+    if (remoteMode) return;
+    let active = true;
+    nexoraApi
+      .getPlans()
+      .then((res) => {
+        if (!active) return;
+        setPlanTier(res.currentTier);
+        setBillingMode(res.billingMode || 'free');
+        setRazorpayConfigured(Boolean(res.razorpayConfigured));
+        setRazorpayMode(res.razorpayMode ?? (res.razorpayConfigured ? 'test' : 'unconfigured'));
+        setWebhookConfigured(Boolean(res.webhookConfigured));
+        setSubscription(res.subscription ?? null);
+        if (res.usage) {
+          setCloudDailyUsed(res.usage.used);
+          setCloudDailyLimit(res.usage.limit);
+        }
+        if (res.mediaUsage) {
+          setMediaUsage(res.mediaUsage);
+        }
+      })
+      .catch(() => {
+        // Keep Free tier defaults
+      });
+    return () => {
+      active = false;
+    };
+  }, [remoteMode]);
 
   // Persist guest conversation history only when signed out
   useEffect(() => {
@@ -641,15 +700,29 @@ function NexoraAppShell() {
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={toggleTheme}
-            className="inline-flex items-center gap-2 px-3 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
-          >
-            {isDark ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
-            <span className="hidden sm:inline">{isDark ? 'Light Mode' : 'Dark Mode'}</span>
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setUpgradeModalOpen(true)}
+              className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                planTier === 'PRO'
+                  ? 'border-indigo-300 dark:border-indigo-800 bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300'
+                  : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:border-indigo-400'
+              }`}
+            >
+              <Crown className="w-3.5 h-3.5" />
+              <span>{planTier === 'PRO' ? 'Pro · ₹20/mo' : 'Free · Upgrade ₹20'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={toggleTheme}
+              className="inline-flex items-center gap-2 px-3 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+            >
+              {isDark ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
+              <span className="hidden sm:inline">{isDark ? 'Light Mode' : 'Dark Mode'}</span>
+            </button>
+          </div>
         </header>
 
         <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10">
@@ -668,6 +741,10 @@ function NexoraAppShell() {
               <ArenaView
                 defaultTaskCategory={defaultTaskCategory}
                 userId={user?.uid ?? null}
+                planTier={planTier}
+                onOpenUpgrade={() => setUpgradeModalOpen(true)}
+                onMediaUsageUpdate={setMediaUsage}
+                onOpenImageStudio={() => openWorkspace('media')}
                 onResultReady={(q, resps, meta) => {
                   setLastQuestion(q);
                   setLastResponses(resps);
@@ -720,6 +797,8 @@ function NexoraAppShell() {
             {activeSection === 'multiagent' && (
               <MultiAgentView
                 userId={user?.uid ?? null}
+                planTier={planTier}
+                onOpenUpgrade={() => setUpgradeModalOpen(true)}
                 onRequestSignIn={() => openAuth('login')}
                 onSessionCompleted={(s) => {
                   if (!remoteMode) {
@@ -736,6 +815,14 @@ function NexoraAppShell() {
                     setConversations((prev) => [entry, ...prev.filter((c) => c.id !== s.id)].slice(0, 50));
                   }
                 }}
+              />
+            )}
+            {activeSection === 'media' && (
+              <MediaStudioView
+                planTier={planTier}
+                mediaUsage={mediaUsage}
+                onMediaUsageUpdate={setMediaUsage}
+                onOpenUpgrade={() => setUpgradeModalOpen(true)}
               />
             )}
             {activeSection === 'compare' && (
@@ -792,6 +879,8 @@ function NexoraAppShell() {
             {activeSection === 'documents' && (
               <DocumentsView
                 userId={user?.uid ?? null}
+                planTier={planTier}
+                onOpenUpgrade={() => setUpgradeModalOpen(true)}
                 reopenedEntry={reopenedDoc}
                 onDocumentAnalyzed={(entry) => {
                   setReopenedDoc(null);
@@ -832,6 +921,8 @@ function NexoraAppShell() {
             {activeSection === 'history' && (
               <HistoryView
                 conversations={conversations}
+                planTier={planTier}
+                onOpenUpgrade={() => setUpgradeModalOpen(true)}
                 syncLabel={
                   remoteMode && user
                     ? 'Synced privately via Spring Boot & MySQL (zero API keys stored).'
@@ -933,6 +1024,9 @@ function NexoraAppShell() {
                 themePreference={themePreference}
                 dailyUsed={user ? cloudDailyUsed : undefined}
                 dailyLimit={cloudDailyLimit}
+                planTier={planTier}
+                mediaUsage={mediaUsage}
+                onOpenUpgrade={() => setUpgradeModalOpen(true)}
                 onUpdateProfile={({ fullName, defaultTaskCategory: nextTask, theme: nextTheme }) => {
                   setProfileDisplayName(fullName);
                   setDefaultTaskCategory(nextTask);
@@ -978,10 +1072,31 @@ function NexoraAppShell() {
         <footer className="border-t border-slate-200 dark:border-slate-800 px-4 sm:px-6 lg:px-8 py-5 text-xs text-slate-500 dark:text-slate-400 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <span>NEXORA AI — Multi-Model Intelligence Platform</span>
           <span>
-            {remoteMode ? 'Spring Boot + MySQL Production Mode' : 'Cloud Sync & Multi-Provider Auth Enabled'}
+            {remoteMode ? 'Spring Boot + MySQL Production Mode' : 'Free (₹0) & Pro (₹20/mo) · Audio & Vision Studio'}
           </span>
         </footer>
       </div>
+
+      <UpgradeModal
+        open={upgradeModalOpen}
+        currentTier={planTier}
+        billingMode={billingMode}
+        razorpayConfigured={razorpayConfigured}
+        razorpayMode={razorpayMode}
+        webhookConfigured={webhookConfigured}
+        subscription={subscription}
+        userName={displayName}
+        userEmail={accountEmail}
+        onClose={() => setUpgradeModalOpen(false)}
+        onPlanChanged={(next) => {
+          setPlanTier(next.tier);
+          setBillingMode(next.billingMode);
+          if (next.subscription !== undefined) setSubscription(next.subscription);
+          if (next.dailyUsed !== undefined) setCloudDailyUsed(next.dailyUsed);
+          if (next.dailyLimit !== undefined) setCloudDailyLimit(next.dailyLimit);
+          if (next.mediaUsage) setMediaUsage(next.mediaUsage);
+        }}
+      />
     </div>
   );
 }

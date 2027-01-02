@@ -62,7 +62,7 @@ export interface UsageLogEntry {
   timestamp: string;
   provider: string;
   modelId: string;
-  requestType: 'ARENA' | 'JUDGE' | 'DEBATE' | 'DOC_QA';
+  requestType: 'ARENA' | 'JUDGE' | 'DEBATE' | 'DOC_QA' | 'AUDIO_TTS' | 'AUDIO_TRANSCRIBE' | 'IMAGE_ANALYZE' | 'VISUAL_EXPLAIN' | 'IMAGE_GENERATE';
   outcome: ProviderResponse['status'];
   latencyMs: number;
   inputTokens: number;
@@ -96,6 +96,7 @@ export class ModelRouter {
   private nextLogId = 1;
   private usageDayKey = new Date().toISOString().slice(0, 10);
   private dailyCount = 0;
+  private dailyLimit = DAILY_LIMIT;
 
   constructor() {
     this.providers = [
@@ -120,9 +121,13 @@ export class ModelRouter {
     }
   }
 
+  setDailyLimit(limit: number) {
+    this.dailyLimit = Math.max(1, Math.round(limit));
+  }
+
   getDailyUsage() {
     this.resetDailyIfNeeded();
-    return { used: this.dailyCount, limit: DAILY_LIMIT };
+    return { used: this.dailyCount, limit: this.dailyLimit };
   }
 
   recordUsage(entry: Omit<UsageLogEntry, 'id' | 'timestamp'>) {
@@ -191,7 +196,7 @@ export class ModelRouter {
 
   consumeQuota(count: number) {
     this.resetDailyIfNeeded();
-    if (this.dailyCount + count > DAILY_LIMIT) {
+    if (this.dailyCount + count > this.dailyLimit) {
       throw new Error('DAILY_QUOTA_EXCEEDED');
     }
     this.dailyCount += count;

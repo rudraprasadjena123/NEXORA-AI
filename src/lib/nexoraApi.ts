@@ -603,4 +603,340 @@ export const nexoraApi = {
     apiJson<{ deleted: boolean }>(`/api/v1/multi-agent/sessions/${encodeURIComponent(sessionId)}`, {
       method: 'DELETE',
     }),
+
+  // Plans & Billing (Free ₹0 / Pro ₹20 INR per month)
+  getPlans: () =>
+    apiJson<{
+      plans: unknown[];
+      currentTier: 'FREE' | 'PRO';
+      billingMode: string;
+      razorpayConfigured: boolean;
+      razorpayMode?: 'unconfigured' | 'test' | 'live' | 'invalid-prefix';
+      webhookConfigured?: boolean;
+      subscription?: {
+        paymentId: string;
+        orderId: string;
+        activatedAt: string;
+        expiresAt: string;
+        amountInr: number;
+      } | null;
+      usage: { used: number; limit: number };
+      mediaUsage: {
+        ttsUsed: number;
+        ttsLimit: number;
+        transcribeUsed: number;
+        transcribeLimit: number;
+        visionUsed: number;
+        visionLimit: number;
+        visualUsed: number;
+        visualLimit: number;
+        imageGenUsed?: number;
+        imageGenLimit?: number;
+      };
+    }>('/api/v1/plans'),
+
+  upgradeToPro: () =>
+    apiJson<{
+      upgraded?: boolean;
+      previewActivation?: boolean;
+      checkoutRequired?: boolean;
+      keyId?: string;
+      orderId?: string;
+      amountPaise?: number;
+      currency?: string;
+      priceInr?: number;
+      currentTier?: 'PRO';
+      billingMode?: string;
+      usage?: { used: number; limit: number };
+      mediaUsage?: {
+        ttsUsed: number;
+        ttsLimit: number;
+        transcribeUsed: number;
+        transcribeLimit: number;
+        visionUsed: number;
+        visionLimit: number;
+        visualUsed: number;
+        visualLimit: number;
+        imageGenUsed?: number;
+        imageGenLimit?: number;
+      };
+      message?: string;
+    }>('/api/v1/plans/upgrade', { method: 'POST' }),
+
+  verifyProPayment: (payload: {
+    razorpay_order_id: string;
+    razorpay_payment_id: string;
+    razorpay_signature: string;
+  }) =>
+    apiJson<{
+      verified: boolean;
+      alreadyProcessed?: boolean;
+      currentTier: 'PRO';
+      billingMode: string;
+      subscription?: {
+        paymentId: string;
+        orderId: string;
+        activatedAt: string;
+        expiresAt: string;
+        amountInr: number;
+      } | null;
+      usage?: { used: number; limit: number };
+      mediaUsage?: {
+        ttsUsed: number;
+        ttsLimit: number;
+        transcribeUsed: number;
+        transcribeLimit: number;
+        visionUsed: number;
+        visionLimit: number;
+        visualUsed: number;
+        visualLimit: number;
+        imageGenUsed?: number;
+        imageGenLimit?: number;
+      };
+      message?: string;
+    }>('/api/v1/plans/verify-payment', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+
+  downgradeToFree: () =>
+    apiJson<{
+      downgraded: boolean;
+      currentTier: 'FREE';
+      billingMode: string;
+      usage?: { used: number; limit: number };
+      mediaUsage?: {
+        ttsUsed: number;
+        ttsLimit: number;
+        transcribeUsed: number;
+        transcribeLimit: number;
+        visionUsed: number;
+        visionLimit: number;
+        visualUsed: number;
+        visualLimit: number;
+        imageGenUsed?: number;
+        imageGenLimit?: number;
+      };
+      message?: string;
+    }>('/api/v1/plans/downgrade', { method: 'POST' }),
+
+  // Media Studio (Visual Explanations, Audio TTS, Transcription & Free-tier Vision Analysis)
+  generateVisualExplanation: (payload: {
+    topic: string;
+    preferredType?: VisualDiagramType | 'auto';
+  }) =>
+    apiJson<{
+      blueprint: VisualExplanationBlueprint;
+      modelUsed: string;
+      latencyMs: number;
+      mediaUsage?: {
+        ttsUsed: number;
+        ttsLimit: number;
+        transcribeUsed: number;
+        transcribeLimit: number;
+        visionUsed: number;
+        visionLimit: number;
+        visualUsed: number;
+        visualLimit: number;
+        imageGenUsed?: number;
+        imageGenLimit?: number;
+      };
+    }>('/api/v1/media/visualize', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+
+  generateSpeech: (payload: {
+    mode: 'single' | 'multi';
+    text?: string;
+    voice?: string;
+    language?: string;
+    style?: string;
+    speakers?: { speaker: string; voice: string; style?: string; text: string }[];
+  }) =>
+    apiJson<{
+      audioBase64: string;
+      mimeType: string;
+      modelUsed: string;
+      mode: 'single' | 'multi';
+      latencyMs: number;
+      charCount: number;
+      mediaUsage?: {
+        ttsUsed: number;
+        ttsLimit: number;
+        transcribeUsed: number;
+        transcribeLimit: number;
+        visionUsed: number;
+        visionLimit: number;
+        visualUsed: number;
+        visualLimit: number;
+        imageGenUsed?: number;
+        imageGenLimit?: number;
+      };
+    }>('/api/v1/media/tts', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+
+  transcribeAudio: (payload: { audioBase64: string; mimeType: string; promptHint?: string }) =>
+    apiJson<{
+      transcript: string;
+      modelUsed: string;
+      latencyMs: number;
+      bytesProcessed: number;
+      mediaUsage?: {
+        ttsUsed: number;
+        ttsLimit: number;
+        transcribeUsed: number;
+        transcribeLimit: number;
+        visionUsed: number;
+        visionLimit: number;
+        visualUsed: number;
+        visualLimit: number;
+        imageGenUsed?: number;
+        imageGenLimit?: number;
+      };
+    }>('/api/v1/media/transcribe', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+
+  analyzeImage: (payload: { imageBase64: string; mimeType: string; prompt: string }) =>
+    apiJson<{
+      answer: string;
+      modelUsed: string;
+      latencyMs: number;
+      bytesProcessed: number;
+      mediaUsage?: {
+        ttsUsed: number;
+        ttsLimit: number;
+        transcribeUsed: number;
+        transcribeLimit: number;
+        visionUsed: number;
+        visionLimit: number;
+        visualUsed: number;
+        visualLimit: number;
+        imageGenUsed?: number;
+        imageGenLimit?: number;
+      };
+    }>('/api/v1/media/image-analyze', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+
+  generateFreeImage: (payload: {
+    prompt: string;
+    aspectRatio?: ImageAspectRatio;
+    style?: ImageStylePreset;
+    seed?: number;
+  }) =>
+    apiJson<{
+      imageBase64: string;
+      mimeType: string;
+      providerUsed: 'pollinations' | 'ai-horde';
+      width: number;
+      height: number;
+      latencyMs: number;
+      seed: number;
+      enhancedPrompt: string;
+      mediaUsage?: {
+        ttsUsed: number;
+        ttsLimit: number;
+        transcribeUsed: number;
+        transcribeLimit: number;
+        visionUsed: number;
+        visionLimit: number;
+        visualUsed: number;
+        visualLimit: number;
+        imageGenUsed?: number;
+        imageGenLimit?: number;
+      };
+    }>('/api/v1/media/image-generate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+
+  searchReferenceImages: (payload: { query: string; limit?: number }) =>
+    apiJson<{
+      query: string;
+      hits: ReferenceImageHit[];
+    }>('/api/v1/media/image-search', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
 };
+
+export type ImageAspectRatio = '1:1' | '16:9' | '9:16' | '4:3';
+
+export type ImageStylePreset =
+  | 'photorealistic'
+  | 'digital-art'
+  | 'illustration'
+  | 'infographic'
+  | 'logo'
+  | '3d-render';
+
+export interface ReferenceImageHit {
+  title: string;
+  description: string;
+  thumbnailUrl: string;
+  fullImageUrl: string;
+  pageUrl: string;
+  source: 'Wikimedia / Wikipedia';
+}
+
+export type VisualDiagramType =
+  | 'flowchart'
+  | 'architecture'
+  | 'timeline'
+  | 'concept_map'
+  | 'comparison'
+  | 'bar_chart';
+
+export interface VisualNode {
+  id: string;
+  label: string;
+  subtitle: string;
+  detail: string;
+  group: 'input' | 'process' | 'decision' | 'output' | 'storage' | 'external';
+  step: number;
+}
+
+export interface VisualEdge {
+  from: string;
+  to: string;
+  label: string;
+}
+
+export interface VisualChartDatum {
+  label: string;
+  value: number;
+  note: string;
+}
+
+export interface VisualComparisonRow {
+  criterion: string;
+  leftValue: string;
+  rightValue: string;
+}
+
+export interface VisualExplanationBlueprint {
+  diagramType: VisualDiagramType;
+  title: string;
+  summary: string;
+  unit?: string;
+  leftTitle?: string;
+  rightTitle?: string;
+  nodes: VisualNode[];
+  edges: VisualEdge[];
+  chartData: VisualChartDatum[];
+  comparisonRows: VisualComparisonRow[];
+  keyTakeaways: string[];
+}

@@ -29,8 +29,12 @@ import {
   type MultiAgentStrategy,
 } from '../lib/nexoraApi';
 
+import { getPlanDefinition, type PlanTier } from '../lib/plans';
+
 interface MultiAgentViewProps {
   userId: string | null;
+  planTier?: PlanTier;
+  onOpenUpgrade?: () => void;
   onRequestSignIn?: () => void;
   onSessionCompleted?: (session: { id: string; prompt: string; strategy: MultiAgentStrategy; finalAnswer: string }) => void;
 }
@@ -149,15 +153,18 @@ function statusBadgeClass(status: string): string {
 
 export function MultiAgentView({
   userId,
+  planTier = 'FREE',
+  onOpenUpgrade,
   onRequestSignIn,
   onSessionCompleted,
 }: MultiAgentViewProps) {
   const remoteMode = isRemoteBackendConfigured();
+  const activePlan = getPlanDefinition(planTier);
 
   const [activeTab, setActiveTab] = useState<'studio' | 'history'>('studio');
   const [prompt, setPrompt] = useState('');
-  const [strategy, setStrategy] = useState<MultiAgentStrategy>('DEBATE');
-  const [agentCount, setAgentCount] = useState<2 | 4 | 6 | 8>(4);
+  const [strategy, setStrategy] = useState<MultiAgentStrategy>(planTier === 'PRO' ? 'DEBATE' : 'PARALLEL');
+  const [agentCount, setAgentCount] = useState<2 | 4 | 6 | 8>(planTier === 'PRO' ? 4 : 2);
   const [preferLowCost, setPreferLowCost] = useState(false);
 
   const [plan, setPlan] = useState<MultiAgentPlanDto | null>(null);
@@ -216,6 +223,15 @@ export function MultiAgentView({
       void loadHistory();
     }
   }, [activeTab, remoteMode, userId]);
+
+  useEffect(() => {
+    if (!activePlan.allowedStrategies.includes(strategy)) {
+      setStrategy('PARALLEL');
+    }
+    if (agentCount > activePlan.maxMultiAgentCount) {
+      setAgentCount(activePlan.maxMultiAgentCount);
+    }
+  }, [planTier, activePlan.allowedStrategies, activePlan.maxMultiAgentCount, strategy, agentCount]);
 
   useEffect(() => {
     return () => {
@@ -1018,17 +1034,24 @@ export function MultiAgentView({
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
                 {STRATEGIES.map((item) => {
                   const active = item.key === strategy;
+                  const locked = !activePlan.allowedStrategies.includes(item.key);
                   return (
                     <button
                       key={item.key}
                       type="button"
                       disabled={running}
                       onClick={() => {
+                        if (locked) {
+                          onOpenUpgrade?.();
+                          return;
+                        }
                         setStrategy(item.key);
                         setPlan(null);
                       }}
                       className={`text-left p-3 rounded-lg border transition-colors cursor-pointer disabled:opacity-60 ${
-                        active
+                        locked
+                          ? 'border-slate-200 dark:border-slate-800 opacity-65 bg-slate-50 dark:bg-slate-950/20'
+                          : active
                           ? 'border-indigo-600 bg-indigo-50/70 dark:bg-indigo-950/40'
                           : 'border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 bg-white dark:bg-slate-950/40'
                       }`}
@@ -1039,7 +1062,7 @@ export function MultiAgentView({
                             active ? 'text-indigo-700 dark:text-indigo-300' : 'text-slate-900 dark:text-slate-100'
                           }`}
                         >
-                          {item.label}
+                          {item.label} {locked ? '(Pro)' : ''}
                         </span>
                         <span className="text-[10px] text-slate-500 dark:text-slate-400 tabular-nums">
                           {item.rounds}
@@ -1061,24 +1084,34 @@ export function MultiAgentView({
                   <Users className="w-4 h-4 text-slate-400" />
                   <span className="text-xs font-medium text-slate-600 dark:text-slate-300">Agents:</span>
                   <div className="inline-flex rounded-lg border border-slate-200 dark:border-slate-700 p-0.5 bg-slate-50 dark:bg-slate-950">
-                    {AGENT_COUNTS.map((count) => (
-                      <button
-                        key={count}
-                        type="button"
-                        disabled={running}
-                        onClick={() => {
-                          setAgentCount(count);
-                          setPlan(null);
-                        }}
-                        className={`px-3 py-1 text-xs font-semibold rounded-md tabular-nums cursor-pointer transition-colors ${
-                          agentCount === count
-                            ? 'bg-indigo-600 text-white'
-                            : 'text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800'
-                        }`}
-                      >
-                        {count}
-                      </button>
-                    ))}
+                    {AGENT_COUNTS.map((count) => {
+                      const locked = count > activePlan.maxMultiAgentCount;
+                      return (
+                        <button
+                          key={count}
+                          type="button"
+                          disabled={running}
+                          onClick={() => {
+                            if (locked) {
+                              onOpenUpgrade?.();
+                              return;
+                            }
+                            setAgentCount(count);
+                            setPlan(null);
+                          }}
+                          className={`px-3 py-1 text-xs font-semibold rounded-md tabular-nums cursor-pointer transition-colors ${
+                            locked
+                              ? 'text-slate-400 dark:text-slate-500 opacity-60'
+                              : agentCount === count
+                              ? 'bg-indigo-600 text-white'
+                              : 'text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800'
+                          }`}
+                          title={locked ? 'Pro plan required (₹20/month)' : `${count} agents`}
+                        >
+                          {count}{locked ? '*' : ''}
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
 

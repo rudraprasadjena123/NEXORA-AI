@@ -38,7 +38,7 @@ export function DashboardView({ userName, onNavigate }: DashboardViewProps) {
       {/* Summary metrics (honest unconfigured initial values — zero fabricated activity) */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         {[
-          { label: 'Daily Request Limit', value: '0 / 50', meta: 'FREE tier default' },
+          { label: 'Daily Request Limit', value: '0 / 20', meta: 'FREE tier default' },
           { label: 'Saved Conversations', value: '0', meta: 'Empty workspace' },
           { label: 'Uploaded Documents', value: '0', meta: 'Activates in Phase 6' },
           { label: 'Active AI Providers', value: '0 / 2', meta: 'Activates in Phase 4' },

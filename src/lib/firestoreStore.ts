@@ -46,7 +46,7 @@ export interface CloudUserProfile {
 export interface UsageLogInput {
   provider: string;
   modelId: string;
-  requestType: 'ARENA' | 'JUDGE' | 'DEBATE' | 'DOC_QA';
+  requestType: 'ARENA' | 'JUDGE' | 'DEBATE' | 'DOC_QA' | 'AUDIO_TTS' | 'AUDIO_TRANSCRIBE' | 'IMAGE_ANALYZE';
   outcome: ProviderResponse['status'];
   latencyMs: number;
   inputTokens: number;

@@ -118,7 +118,7 @@ export class GeminiProvider implements AIProvider {
           input: request.prompt,
           system_instruction:
             request.systemInstruction ||
-            'Provide a clear, well-structured, factual answer. State uncertainty honestly when information is incomplete or debatable.',
+            'Provide a clear, well-structured, factual answer. When comparing items, use clean GitHub-Flavored Markdown tables with a blank line before and after and valid `| --- |` separator rows. When asked to draw a diagram, flowchart, sequence, architecture, mindmap, or timeline, ALWAYS include a valid ```mermaid fenced code block using simple quoted labels (avoid unescaped parentheses/brackets inside node text) instead of rough ASCII art. State uncertainty honestly when information is incomplete or debatable.',
           ...(generationConfig ? { generation_config: generationConfig } : {}),
           store: false,
         }),
@@ -247,7 +247,7 @@ export class GeminiProvider implements AIProvider {
         input: request.prompt,
         system_instruction:
           request.systemInstruction ||
-          'Provide a clear, well-structured, factual answer. State uncertainty honestly when information is incomplete or debatable.',
+          'Provide a clear, well-structured, factual answer. When comparing items, use clean GitHub-Flavored Markdown tables with a blank line before and after and valid `| --- |` separator rows. When asked to draw a diagram, flowchart, sequence, architecture, mindmap, or timeline, ALWAYS include a valid ```mermaid fenced code block using simple quoted labels (avoid unescaped parentheses/brackets inside node text) instead of rough ASCII art. State uncertainty honestly when information is incomplete or debatable.',
         ...(generationConfig ? { generation_config: generationConfig } : {}),
         stream: true,
         store: false,

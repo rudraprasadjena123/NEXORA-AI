@@ -14,6 +14,8 @@ import {
 import { ApiError, isRemoteBackendConfigured } from '../lib/apiClient';
 import { nexoraApi, type ProviderSettingDto } from '../lib/nexoraApi';
 import { deleteAllUserCloudData, updateUserProfilePrefs } from '../lib/firestoreStore';
+import { getPlanDefinition, type PlanTier } from '../lib/plans';
+import type { MediaUsageState } from './UpgradeModal';
 
 export type ProfileThemePreference = 'light' | 'dark' | 'system';
 export type ProfileTaskCategory =
@@ -33,6 +35,9 @@ interface ProfileViewProps {
   themePreference: ProfileThemePreference;
   dailyUsed?: number;
   dailyLimit?: number;
+  planTier?: PlanTier;
+  mediaUsage?: MediaUsageState;
+  onOpenUpgrade?: () => void;
   onUpdateProfile: (next: {
     fullName: string;
     defaultTaskCategory: ProfileTaskCategory;
@@ -59,11 +64,15 @@ export function ProfileView({
   defaultTaskCategory,
   themePreference,
   dailyUsed,
-  dailyLimit = 100,
+  dailyLimit = 20,
+  planTier = 'FREE',
+  mediaUsage,
+  onOpenUpgrade,
   onUpdateProfile,
   onRequestSignIn,
   onAccountDeleted,
 }: ProfileViewProps) {
+  const activePlan = getPlanDefinition(planTier);
   const [fullName, setFullName] = useState(displayName);
   const [taskCategory, setTaskCategory] = useState<ProfileTaskCategory>(defaultTaskCategory);
   const [theme, setTheme] = useState<ProfileThemePreference>(themePreference);
@@ -428,7 +437,9 @@ export function ProfileView({
           <dl className="space-y-3 text-sm">
             <div className="flex items-center justify-between gap-2">
               <dt className="text-slate-500 dark:text-slate-400">Active Plan</dt>
-              <dd className="font-medium text-slate-900 dark:text-slate-100">Free Tier (Multi-Model)</dd>
+              <dd className="font-semibold text-slate-900 dark:text-slate-100">
+                {activePlan.name} ({activePlan.priceLabel} / {activePlan.tier === 'PRO' ? 'mo' : 'forever'})
+              </dd>
             </div>
             <div className="flex items-center justify-between gap-2">
               <dt className="text-slate-500 dark:text-slate-400">Sync Status</dt>
@@ -455,9 +466,40 @@ export function ProfileView({
                 style={{ width: `${quotaPct}%` }}
               />
             </div>
+            {mediaUsage && (
+              <div className="grid grid-cols-3 gap-2 pt-2 text-[11px]">
+                <div className="rounded border border-slate-200 dark:border-slate-800 p-2 text-center">
+                  <div className="text-slate-500 dark:text-slate-400">TTS</div>
+                  <div className="font-mono font-semibold tabular-nums text-slate-900 dark:text-slate-100">
+                    {mediaUsage.ttsUsed}/{mediaUsage.ttsLimit}
+                  </div>
+                </div>
+                <div className="rounded border border-slate-200 dark:border-slate-800 p-2 text-center">
+                  <div className="text-slate-500 dark:text-slate-400">STT</div>
+                  <div className="font-mono font-semibold tabular-nums text-slate-900 dark:text-slate-100">
+                    {mediaUsage.transcribeUsed}/{mediaUsage.transcribeLimit}
+                  </div>
+                </div>
+                <div className="rounded border border-slate-200 dark:border-slate-800 p-2 text-center">
+                  <div className="text-slate-500 dark:text-slate-400">Vision</div>
+                  <div className="font-mono font-semibold tabular-nums text-slate-900 dark:text-slate-100">
+                    {mediaUsage.visionUsed}/{mediaUsage.visionLimit}
+                  </div>
+                </div>
+              </div>
+            )}
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Quotas reset daily at midnight UTC across all connected free-tier providers.
+              Quotas reset daily at midnight UTC. Upgrade or switch plans anytime.
             </p>
+            {onOpenUpgrade && (
+              <button
+                type="button"
+                onClick={onOpenUpgrade}
+                className="w-full mt-2 py-2.5 px-4 text-xs font-semibold rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white transition-colors cursor-pointer"
+              >
+                {planTier === 'PRO' ? 'Manage Plan (Pro ₹20/mo)' : 'Upgrade to Pro (₹20/month)'}
+              </button>
+            )}
           </div>
         </section>
       </div>
