@@ -11,44 +11,22 @@ This repository ships two synchronized runtimes:
 1. **Web Application (`/src` + `/server.ts`)** — React 19, Vite, TypeScript, Tailwind CSS, Recharts, and Express preview server with live SSE streaming and multi-provider adapters. When `VITE_API_BASE_URL` is set, the frontend routes production API calls to Spring Boot with Firebase ID-token Bearer authentication. When unset, AI Studio preview mode uses the Express API and Firestore seamlessly.
 2. **Production Spring Boot 3 Backend (`/nexora-backend`)** — Java 21, Spring Boot 3.3.5, Spring Security (Firebase Admin ID-token verification + per-user rate limiting + AES-256-GCM versioned BYOK encryption), Flyway MySQL 8.4 migrations (`V1`–`V7`, strict Hibernate `ddl-auto: validate`), `ModelRouter` (8 unified adapters), `MultiAgentCoordinator` (2–8 agents, 5 strategies, SSE streaming, owner-scoped cancellation), `ResearchService` (SSRF-validated Tavily/Brave search), `DocumentService` (Apache Tika upload & retrieval), `AiJudgeEngine`, and full conversation/evaluation/session persistence.
 
-## Split Production Deployment (Vercel + Render / Railway + MySQL 8.4)
+## Deploy on Render (Free Node Web Service)
 
-### 1. Provision Managed MySQL 8.4
-Create a MySQL 8.4 database (Railway, Aiven, Cloud SQL, or another managed provider). Copy the TLS-enabled JDBC URL (for example `jdbc:mysql://HOST:PORT/nexora_ai?useSSL=true&sslMode=REQUIRED&serverTimezone=UTC`). Flyway automatically applies `V1` through `V7` on startup, and Hibernate validates every column against the schema.
+This app deploys as a single Node.js web service (`server.ts`) that serves both the built Vite frontend (`dist/`) and the `/api/v1/*` API on the same origin. `VITE_API_BASE_URL` is **not needed**.
 
-### 2. Deploy Backend (Render or Railway)
-- **Render**: Connect this repository and deploy with `render.yaml` (`rootDir: nexora-backend`, multi-stage non-root `Dockerfile`, health check `/actuator/health`).
-- **Railway**: Connect this repository; `railway.toml` builds `nexora-backend/Dockerfile` with `/actuator/health`.
+1. Push this repository to GitHub or GitLab.
+2. In Render, click **New → Blueprint** and select this repository. Render reads `render.yaml` automatically (`plan: free`, build `npm install --include=dev && npm run build`, start `npm start`, health check `/api/v1/health`, `NODE_ENV=production`).
+3. Fill in the prompted secret environment variables (`sync: false`):
+   - **Required for AI**: `GEMINI_API_KEY`
+   - **Optional extra AI providers**: `GROQ_API_KEY`, `OPENROUTER_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`
+   - **Optional persistent billing/usage in Firestore**: `FIREBASE_SERVICE_ACCOUNT_JSON`, `BILLING_STATE_SECRET` (project ID and database ID are read automatically from `firebase-applet-config.json`)
+   - **Optional real-money Razorpay billing (₹20/month INR)**: `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`
+4. Click **Apply**. Once live, Render verifies `GET /api/v1/health` and serves the full app over HTTPS.
+5. In Firebase Console → **Authentication → Settings → Authorized domains**, add your `*.onrender.com` hostname so Google/GitHub sign-in works.
+6. *(Optional)* If you use Razorpay webhooks, point the webhook URL to `https://<your-service>.onrender.com/api/v1/plans/webhook`.
 
-Required and optional backend environment variables (see `nexora-backend/.env.example` for defaults):
-
-| Variable | Required | Description |
-| --- | --- | --- |
-| `SPRING_PROFILES_ACTIVE` | Yes | `prod` |
-| `DB_URL` | Yes | TLS-enabled MySQL 8.4 JDBC URL |
-| `DB_USERNAME` | Yes | Database username |
-| `DB_PASSWORD` | Yes | Database password |
-| `FIREBASE_PROJECT_ID` | Yes | Firebase project ID for ID-token verification |
-| `FIREBASE_SERVICE_ACCOUNT_JSON` | Recommended | Service account JSON for token revocation checks and remote account deletion |
-| `ENCRYPTION_MASTER_KEY` | Yes (for BYOK) | Base64 32-byte AES-256-GCM key (`openssl rand -base64 32`) |
-| `CORS_ALLOWED_ORIGINS` | Yes | Exact Vercel HTTPS origin (no trailing slash, no `*`) |
-| `GEMINI_API_KEY` | Optional | Google Gemini API key |
-| `GROQ_API_KEY` | Optional | Groq Cloud API key |
-| `OPENROUTER_API_KEY` | Optional | OpenRouter API key |
-| `OPENAI_API_KEY` | Optional | OpenAI API key |
-| `ANTHROPIC_API_KEY` | Optional | Anthropic API key |
-| `CEREBRAS_API_KEY` | Optional | Cerebras API key |
-| `CLOUDFLARE_ACCOUNT_ID` / `CLOUDFLARE_API_TOKEN` | Optional | Cloudflare Workers AI credentials |
-| `RESEARCH_SEARCH_PROVIDER` | Optional | `auto`, `tavily`, or `brave` |
-| `TAVILY_API_KEY` / `BRAVE_SEARCH_API_KEY` | Optional | Enables live web grounding in Research & `RESEARCH_ASSISTED` multi-agent runs |
-| `OLLAMA_ENABLED` / `OLLAMA_BASE_URL` | Optional | Disabled by default in production (`false`) |
-
-### 3. Deploy Frontend (Vercel)
-Import this repository into Vercel (configured automatically by `vercel.json`):
-- Build command: `npm run build`
-- Output directory: `dist`
-- Set `VITE_API_BASE_URL` to your deployed Spring Boot HTTPS URL (no trailing slash, e.g. `https://nexora-ai-backend.onrender.com`).
-- Update `CORS_ALLOWED_ORIGINS` on Render/Railway to match your final Vercel domain.
+*(Note: On Render's free tier, the service sleeps after inactivity and wakes on the next request. If `FIREBASE_SERVICE_ACCOUNT_JSON` is omitted, billing/usage/order state uses an in-memory fallback that resets on restart.)*
 
 ## Local Development
 

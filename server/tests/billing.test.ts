@@ -6,14 +6,16 @@ import express from 'express';
 import { createFirebaseTokenVerifier } from '../ai/authVerifier';
 import { createBillingRouter } from '../ai/billingRoutes';
 import {
-  RazorpayOrderStore,
+  InMemoryFirestoreDatabase,
+  ServerPersistenceStore,
+} from '../ai/firestorePersistence';
+import {
   computeRazorpayPaymentSignature,
   computeRazorpayWebhookSignature,
 } from '../ai/razorpayBilling';
 import {
   DEMO_ACTIVATION_MESSAGE,
   SUBSCRIPTION_DURATION_MS,
-  SubscriptionAuthority,
 } from '../ai/subscriptionAuthority';
 
 const TEST_PROJECT_ID = 'test-nexora-project';
@@ -99,11 +101,29 @@ async function createTestBillingHarness(options: {
     process.env.RAZORPAY_WEBHOOK_SECRET = TEST_WEBHOOK_SECRET;
   }
 
-  const authority = new SubscriptionAuthority({
+  const db = new InMemoryFirestoreDatabase();
+  if (options.firestoreDemoUsedForUid) {
+    for (const [uid, used] of Object.entries(options.firestoreDemoUsedForUid)) {
+      if (used) {
+        await db.createAdapter().setDoc(`users/${uid}/billingState/current`, {
+          ownerId: uid,
+          tier: 'FREE',
+          billingMode: 'free',
+          status: 'EXPIRED',
+          demoUsed: true,
+          subscription: null,
+          createdAt: new Date(currentTimeMs).toISOString(),
+          updatedAt: new Date(currentTimeMs).toISOString(),
+        });
+      }
+    }
+  }
+
+  const store = new ServerPersistenceStore({
+    adapter: db.createAdapter(),
     signingSecret: 'test-billing-signing-secret-123456',
     nowMs: () => currentTimeMs,
   });
-  const orders = new RazorpayOrderStore({ nowMs: () => currentTimeMs });
 
   const tokenVerifier = createFirebaseTokenVerifier({
     projectId: TEST_PROJECT_ID,
@@ -117,19 +137,6 @@ async function createTestBillingHarness(options: {
   let orderCounter = 0;
   const mockFetch: typeof fetch = async (input, init) => {
     const url = String(input);
-    if (url.includes('firestore.googleapis.com')) {
-      const match = url.match(/\/users\/([^/]+)\/billingState\/current/);
-      const uid = match ? decodeURIComponent(match[1]) : '';
-      const used = Boolean(options.firestoreDemoUsedForUid?.[uid]);
-      return new Response(
-        JSON.stringify({
-          fields: {
-            demoUsed: { booleanValue: used },
-          },
-        }),
-        { status: used ? 200 : 404, headers: { 'Content-Type': 'application/json' } }
-      );
-    }
     if (url.includes('api.razorpay.com/v1/orders')) {
       orderCounter += 1;
       const status = options.orderResponseStatus ?? 200;
@@ -149,11 +156,7 @@ async function createTestBillingHarness(options: {
     throw new Error(`Unexpected fetch URL in test: ${url}`);
   };
 
-  // Preserve original global fetch for Firestore REST helper test when needed
   const prevGlobalFetch = globalThis.fetch;
-  if (options.firestoreDemoUsedForUid) {
-    globalThis.fetch = mockFetch;
-  }
 
   const app = express();
   app.use('/api/v1/plans/webhook', express.raw({ type: 'application/json', limit: '256kb' }));
@@ -161,13 +164,9 @@ async function createTestBillingHarness(options: {
   app.use(
     '/api/v1/plans',
     createBillingRouter({
-      authority,
-      orders,
+      store,
       tokenVerifier,
       fetchImpl: mockFetch,
-      firestoreConfig: options.firestoreDemoUsedForUid
-        ? { projectId: TEST_PROJECT_ID, databaseId: 'test-db' }
-        : { projectId: '', databaseId: '' },
     })
   );
 
@@ -223,8 +222,8 @@ async function createTestBillingHarness(options: {
   };
 
   return {
-    authority,
-    orders,
+    db,
+    store,
     tokenVerifier,
     tokenFor,
     requestJson,
@@ -307,12 +306,13 @@ describe('DEMO MODE (One-Time 30-Day Pro Access)', () => {
     const expiresMs = Date.parse(res.json.subscription.expiresAt);
     assert.equal(expiresMs - h.getCurrentTimeMs(), SUBSCRIPTION_DURATION_MS);
 
-    const historyEvent = res.json.firestoreSync.historyEvent;
+    assert.equal('firestoreSync' in res.json, false);
+    const historyEvent = res.json.history[0];
     assert.equal(historyEvent.ownerId, 'user_alice');
     assert.equal(historyEvent.eventType, 'DEMO_ACTIVATED');
     assert.equal(historyEvent.amountInr, 0);
     assert.equal(
-      h.authority.verifyReceipt({
+      h.store.verifyReceipt({
         ownerId: historyEvent.ownerId,
         paymentMode: historyEvent.paymentMode,
         planTier: historyEvent.planTier,
@@ -326,9 +326,16 @@ describe('DEMO MODE (One-Time 30-Day Pro Access)', () => {
       true
     );
 
+    const persistedBilling = await h.db
+      .createAdapter()
+      .getDoc('users/user_alice/billingState/current');
+    assert.equal(persistedBilling.exists, true);
+    assert.equal(persistedBilling.data()?.demoUsed, true);
+    assert.equal(persistedBilling.data()?.tier, 'PRO');
+
     // Tampered receipt must fail verification
     assert.equal(
-      h.authority.verifyReceipt({
+      h.store.verifyReceipt({
         ownerId: 'user_alice',
         paymentMode: 'RAZORPAY',
         planTier: 'PRO',

@@ -3,25 +3,19 @@ import express, { type Request, type Response, type Router } from 'express';
 import {
   AuthVerificationError,
   defaultFirebaseTokenVerifier,
-  extractBearerToken,
-  readConfiguredFirebaseProjectId,
   verifyOptionalAuthUser,
   type FirebaseTokenVerifier,
   type VerifiedAuthUser,
 } from './authVerifier';
 import { SERVER_PLANS } from './plans';
 import {
-  RazorpayOrderStore,
   formatRazorpayOrderError,
   getRazorpayKeyMode,
   readEnvSecret,
   verifyRazorpayPaymentSignature,
   verifyRazorpayWebhookSignature,
 } from './razorpayBilling';
-import {
-  SubscriptionAuthority,
-  fetchUserDemoUsedFromFirestore,
-} from './subscriptionAuthority';
+import type { ServerPersistenceStore } from './firestorePersistence';
 import { defaultAuditLogger, type SecurityAuditLogger } from './securityAudit';
 import {
   createRejectSpoofedFieldsMiddleware,
@@ -34,37 +28,13 @@ import {
   createPerUserRateLimitMiddleware,
   createRateLimitMiddleware,
 } from '../middleware/rateLimiter';
-import fs from 'node:fs';
-import path from 'node:path';
 
 export interface BillingRouterDeps {
-  authority: SubscriptionAuthority;
-  orders: RazorpayOrderStore;
+  store: ServerPersistenceStore;
   tokenVerifier?: FirebaseTokenVerifier;
   audit?: SecurityAuditLogger;
   fetchImpl?: typeof fetch;
-  getDailyUsage?: (uid?: string) => { used: number; limit: number };
   onPlanTierChanged?: (uid: string, tier: 'FREE' | 'PRO', dailyLimit: number) => void;
-  firestoreConfig?: { projectId: string; databaseId: string };
-}
-
-function readDefaultFirestoreConfig(): { projectId: string; databaseId: string } {
-  const projectId = readConfiguredFirebaseProjectId();
-  let databaseId = (process.env.FIREBASE_DATABASE_ID ?? '').trim();
-  if (!databaseId) {
-    try {
-      const configPath = path.resolve(process.cwd(), 'firebase-applet-config.json');
-      const raw = JSON.parse(fs.readFileSync(configPath, 'utf8')) as {
-        firestoreDatabaseId?: unknown;
-      };
-      if (typeof raw.firestoreDatabaseId === 'string') {
-        databaseId = raw.firestoreDatabaseId.trim();
-      }
-    } catch {
-      // Optional in isolated test environments
-    }
-  }
-  return { projectId, databaseId };
 }
 
 function isRazorpayConfigured(): boolean {
@@ -96,7 +66,6 @@ export function createBillingRouter(deps: BillingRouterDeps): Router {
   const tokenVerifier = deps.tokenVerifier ?? defaultFirebaseTokenVerifier;
   const audit = deps.audit ?? defaultAuditLogger;
   const fetchImpl = deps.fetchImpl ?? fetch;
-  const firestoreConfig = deps.firestoreConfig ?? readDefaultFirestoreConfig();
 
   const onRateLimitDenied = (req: Request, uid: string, retryAfterSeconds: number) => {
     audit.record({
@@ -158,32 +127,12 @@ export function createBillingRouter(deps: BillingRouterDeps): Router {
     }
   };
 
-  const syncDemoFlagFromFirestoreIfNeeded = async (uid: string, req: Request) => {
-    if (deps.authority.hasUsedDemo(uid)) return;
-    const rawToken = extractBearerToken(req.headers.authorization);
-    if (!rawToken || !firestoreConfig.projectId || !firestoreConfig.databaseId) return;
-    const remote = await fetchUserDemoUsedFromFirestore({
-      projectId: firestoreConfig.projectId,
-      databaseId: firestoreConfig.databaseId,
-      uid,
-      idToken: rawToken,
-    });
-    if (remote?.demoUsed) {
-      deps.authority.markDemoUsed(uid, {
-        activatedAt: remote.demoActivatedAt,
-        expiresAt: remote.demoExpiresAt,
-      });
-    }
-  };
-
   const handleDemoActivation = async (req: Request, res: Response) => {
     const authUser = await requireAuth(req, res);
     if (!authUser) return;
 
-    await syncDemoFlagFromFirestoreIfNeeded(authUser.uid, req);
-
     try {
-      const result = deps.authority.activateDemo(authUser.uid);
+      const result = await deps.store.activateDemo(authUser.uid);
       deps.onPlanTierChanged?.(
         authUser.uid,
         result.snapshot.currentTier,
@@ -213,13 +162,8 @@ export function createBillingRouter(deps: BillingRouterDeps): Router {
         subscription: result.snapshot.subscription,
         activePlan: result.snapshot.activePlan,
         history: result.snapshot.history,
-        usage:
-          deps.getDailyUsage?.(authUser.uid) ?? {
-            used: 0,
-            limit: result.snapshot.activePlan.dailyRequestsLimit,
-          },
+        usage: result.usage,
         mediaUsage: result.snapshot.mediaUsage,
-        firestoreSync: result.syncPayload,
         message: result.message,
       });
     } catch (err) {
@@ -255,7 +199,7 @@ export function createBillingRouter(deps: BillingRouterDeps): Router {
     }
   };
 
-  // GET /api/v1/plans — Public catalog when signed out; authoritative user state when signed in
+  // GET /api/v1/plans — Public catalog when signed out; authoritative Firestore state when signed in
   router.get('/', publicRateLimiter, rejectSpoofed, async (req: Request, res: Response) => {
     let authUser: VerifiedAuthUser | null = null;
     try {
@@ -319,8 +263,10 @@ export function createBillingRouter(deps: BillingRouterDeps): Router {
       return;
     }
 
-    await syncDemoFlagFromFirestoreIfNeeded(authUser.uid, req);
-    const snapshot = deps.authority.getSnapshot(authUser.uid);
+    const [snapshot, usage] = await Promise.all([
+      deps.store.getSnapshot(authUser.uid),
+      deps.store.getDailyUsage(authUser.uid),
+    ]);
     res.setHeader('Cache-Control', 'no-store');
     res.json({
       plans: [SERVER_PLANS.FREE, SERVER_PLANS.PRO],
@@ -338,16 +284,12 @@ export function createBillingRouter(deps: BillingRouterDeps): Router {
       subscription: snapshot.subscription,
       history: snapshot.history,
       activePlan: snapshot.activePlan,
-      usage:
-        deps.getDailyUsage?.(authUser.uid) ?? {
-          used: 0,
-          limit: snapshot.activePlan.dailyRequestsLimit,
-        },
+      usage,
       mediaUsage: snapshot.mediaUsage,
     });
   });
 
-  // GET /api/v1/plans/history — Authenticated subscription audit history
+  // GET /api/v1/plans/history — Authenticated subscription history from Firestore
   router.get(
     '/history',
     requireAuthMiddleware,
@@ -356,7 +298,7 @@ export function createBillingRouter(deps: BillingRouterDeps): Router {
     async (req: Request, res: Response) => {
       const authUser = await requireAuth(req, res);
       if (!authUser) return;
-      const snapshot = deps.authority.getSnapshot(authUser.uid);
+      const snapshot = await deps.store.getSnapshot(authUser.uid);
       res.setHeader('Cache-Control', 'no-store');
       res.json({
         currentTier: snapshot.currentTier,
@@ -379,7 +321,7 @@ export function createBillingRouter(deps: BillingRouterDeps): Router {
     handleDemoActivation
   );
 
-  // POST /api/v1/plans/upgrade — Creates Razorpay order (mode: 'razorpay') or runs Demo (mode: 'demo')
+  // POST /api/v1/plans/upgrade — Creates Razorpay order persisted in Firestore (mode: 'razorpay') or runs Demo (mode: 'demo')
   router.post(
     '/upgrade',
     requireAuthMiddleware,
@@ -395,52 +337,112 @@ export function createBillingRouter(deps: BillingRouterDeps): Router {
       const authUser = await requireAuth(req, res);
       if (!authUser) return;
 
-    try {
-      if (!isRazorpayConfigured()) {
-        res.status(503).json({
-          error:
-            'Razorpay credentials are not configured yet. Add RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET in Settings > Secrets, or activate the free 30-day Demo Mode instead.',
-          code: 'RAZORPAY_NOT_CONFIGURED',
-        });
-        return;
-      }
+      try {
+        if (!isRazorpayConfigured()) {
+          res.status(503).json({
+            error:
+              'Razorpay credentials are not configured yet. Add RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET in Settings > Secrets, or activate the free 30-day Demo Mode instead.',
+            code: 'RAZORPAY_NOT_CONFIGURED',
+          });
+          return;
+        }
 
-      const keyMode = getRazorpayKeyMode();
-      if (keyMode === 'invalid-prefix') {
-        res.status(400).json({
-          error:
-            'RAZORPAY_KEY_ID has an invalid format. It must start with "rzp_test_" (test mode) or "rzp_live_" (live mode). Copy the Key ID from Razorpay Dashboard > Account & Settings > API Keys into Settings > Secrets.',
-          code: 'RAZORPAY_INVALID_KEY_ID',
-        });
-        return;
-      }
+        const keyMode = getRazorpayKeyMode();
+        if (keyMode === 'invalid-prefix') {
+          res.status(400).json({
+            error:
+              'RAZORPAY_KEY_ID has an invalid format. It must start with "rzp_test_" (test mode) or "rzp_live_" (live mode). Copy the Key ID from Razorpay Dashboard > Account & Settings > API Keys into Settings > Secrets.',
+            code: 'RAZORPAY_INVALID_KEY_ID',
+          });
+          return;
+        }
 
-      const keyId = readEnvSecret('RAZORPAY_KEY_ID');
-      const keySecret = readEnvSecret('RAZORPAY_KEY_SECRET');
-      const receipt = `nexora_pro_${authUser.uid.slice(0, 12)}_${Date.now()}`;
-      const authHeader = Buffer.from(`${keyId}:${keySecret}`).toString('base64');
+        const keyId = readEnvSecret('RAZORPAY_KEY_ID');
+        const keySecret = readEnvSecret('RAZORPAY_KEY_SECRET');
+        const receipt = `nexora_pro_${authUser.uid.slice(0, 12)}_${Date.now()}`;
+        const authHeader = Buffer.from(`${keyId}:${keySecret}`).toString('base64');
 
-      const orderRes = await fetchImpl('https://api.razorpay.com/v1/orders', {
-        method: 'POST',
-        headers: {
-          Authorization: `Basic ${authHeader}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          amount: SERVER_PLANS.PRO.amountPaise,
-          currency: SERVER_PLANS.PRO.currency,
-          receipt: receipt.slice(0, 40),
-          notes: {
-            plan: 'PRO',
-            priceInr: String(SERVER_PLANS.PRO.priceInr),
-            userId: authUser.uid,
+        const orderRes = await fetchImpl('https://api.razorpay.com/v1/orders', {
+          method: 'POST',
+          headers: {
+            Authorization: `Basic ${authHeader}`,
+            'Content-Type': 'application/json',
           },
-        }),
-      });
+          body: JSON.stringify({
+            amount: SERVER_PLANS.PRO.amountPaise,
+            currency: SERVER_PLANS.PRO.currency,
+            receipt: receipt.slice(0, 40),
+            notes: {
+              plan: 'PRO',
+              priceInr: String(SERVER_PLANS.PRO.priceInr),
+              userId: authUser.uid,
+            },
+          }),
+        });
 
-      if (!orderRes.ok) {
-        const errBody = await orderRes.text().catch(() => '');
-        const message = formatRazorpayOrderError(orderRes.status, errBody);
+        if (!orderRes.ok) {
+          const errBody = await orderRes.text().catch(() => '');
+          const message = formatRazorpayOrderError(orderRes.status, errBody);
+          audit.record({
+            requestId: getRequestId(req),
+            category: 'BILLING',
+            action: 'billing.razorpay_order_failed',
+            outcome: 'ERROR',
+            uid: authUser.uid,
+            method: req.method,
+            path: req.originalUrl || req.path,
+            statusCode: 502,
+            detail: `http_${orderRes.status}`,
+          });
+          res.status(502).json({ error: message, code: 'RAZORPAY_ORDER_FAILED', status: orderRes.status });
+          return;
+        }
+
+        const order = (await orderRes.json()) as { id: string; amount: number; currency: string };
+        if (!order?.id || typeof order.id !== 'string') {
+          res.status(502).json({ error: 'Razorpay returned an invalid order response.', code: 'RAZORPAY_ORDER_FAILED' });
+          return;
+        }
+
+        try {
+          await deps.store.registerRazorpayOrder({
+            orderId: order.id,
+            ownerUid: authUser.uid,
+            amountPaise: order.amount,
+            currency: order.currency,
+            receipt: receipt.slice(0, 40),
+          });
+        } catch {
+          res.status(502).json({
+            error: 'Razorpay order amount or currency did not match the ₹20 INR Pro plan.',
+            code: 'INVALID_ORDER_AMOUNT',
+          });
+          return;
+        }
+
+        audit.record({
+          requestId: getRequestId(req),
+          category: 'BILLING',
+          action: 'billing.razorpay_order_created',
+          outcome: 'SUCCESS',
+          uid: authUser.uid,
+          method: req.method,
+          path: req.originalUrl || req.path,
+          statusCode: 200,
+          detail: `order=${order.id}`,
+        });
+
+        res.json({
+          checkoutRequired: true,
+          keyId,
+          razorpayMode: keyMode,
+          orderId: order.id,
+          amountPaise: order.amount,
+          currency: order.currency,
+          priceInr: SERVER_PLANS.PRO.priceInr,
+          message: 'Complete the ₹20 INR payment to unlock Pro.',
+        });
+      } catch (err) {
         audit.record({
           requestId: getRequestId(req),
           category: 'BILLING',
@@ -449,74 +451,15 @@ export function createBillingRouter(deps: BillingRouterDeps): Router {
           uid: authUser.uid,
           method: req.method,
           path: req.originalUrl || req.path,
-          statusCode: 502,
-          detail: `http_${orderRes.status}`,
+          statusCode: 500,
+          detail: err instanceof Error ? err.message : 'unknown',
         });
-        res.status(502).json({ error: message, code: 'RAZORPAY_ORDER_FAILED', status: orderRes.status });
-        return;
+        res.status(500).json({ error: 'Unable to reach Razorpay servers right now. Check network connectivity and retry.' });
       }
-
-      const order = (await orderRes.json()) as { id: string; amount: number; currency: string };
-      if (!order?.id || typeof order.id !== 'string') {
-        res.status(502).json({ error: 'Razorpay returned an invalid order response.', code: 'RAZORPAY_ORDER_FAILED' });
-        return;
-      }
-
-      try {
-        deps.orders.registerOrder({
-          orderId: order.id,
-          ownerUid: authUser.uid,
-          amountPaise: order.amount,
-          currency: order.currency,
-          receipt: receipt.slice(0, 40),
-        });
-      } catch {
-        res.status(502).json({
-          error: 'Razorpay order amount or currency did not match the ₹20 INR Pro plan.',
-          code: 'INVALID_ORDER_AMOUNT',
-        });
-        return;
-      }
-
-      audit.record({
-        requestId: getRequestId(req),
-        category: 'BILLING',
-        action: 'billing.razorpay_order_created',
-        outcome: 'SUCCESS',
-        uid: authUser.uid,
-        method: req.method,
-        path: req.originalUrl || req.path,
-        statusCode: 200,
-        detail: `order=${order.id}`,
-      });
-
-      res.json({
-        checkoutRequired: true,
-        keyId,
-        razorpayMode: keyMode,
-        orderId: order.id,
-        amountPaise: order.amount,
-        currency: order.currency,
-        priceInr: SERVER_PLANS.PRO.priceInr,
-        message: 'Complete the ₹20 INR payment to unlock Pro.',
-      });
-    } catch (err) {
-      audit.record({
-        requestId: getRequestId(req),
-        category: 'BILLING',
-        action: 'billing.razorpay_order_failed',
-        outcome: 'ERROR',
-        uid: authUser.uid,
-        method: req.method,
-        path: req.originalUrl || req.path,
-        statusCode: 500,
-        detail: err instanceof Error ? err.message : 'unknown',
-      });
-      res.status(500).json({ error: 'Unable to reach Razorpay servers right now. Check network connectivity and retry.' });
     }
-  });
+  );
 
-  // POST /api/v1/plans/verify-payment — Backend-only HMAC signature & ownership verification
+  // POST /api/v1/plans/verify-payment — Transactional backend HMAC signature & ownership verification
   router.post(
     '/verify-payment',
     requireAuthMiddleware,
@@ -526,195 +469,193 @@ export function createBillingRouter(deps: BillingRouterDeps): Router {
       const authUser = await requireAuth(req, res);
       if (!authUser) return;
 
-    if (!isRazorpayConfigured()) {
-      res.status(503).json({
-        error: 'Razorpay credentials are not configured on the server.',
-        code: 'RAZORPAY_NOT_CONFIGURED',
-      });
-      return;
-    }
-
-    const body = (req.body ?? {}) as {
-      razorpay_order_id?: unknown;
-      razorpay_payment_id?: unknown;
-      razorpay_signature?: unknown;
-    };
-    const orderId = typeof body.razorpay_order_id === 'string' ? body.razorpay_order_id.trim() : '';
-    const paymentId = typeof body.razorpay_payment_id === 'string' ? body.razorpay_payment_id.trim() : '';
-    const signature = typeof body.razorpay_signature === 'string' ? body.razorpay_signature.trim() : '';
-
-    if (!orderId || !paymentId || !signature) {
-      res.status(400).json({
-        error: 'Missing payment verification fields.',
-        code: 'PAYMENT_VERIFICATION_FAILED',
-      });
-      return;
-    }
-
-    const order = deps.orders.getOrder(orderId);
-    if (!order || order.amountPaise !== SERVER_PLANS.PRO.amountPaise || order.currency !== 'INR') {
-      res.status(400).json({
-        error: 'Order was not issued by this server or has expired.',
-        code: 'ORDER_NOT_FOUND',
-      });
-      return;
-    }
-
-    if (!order.ownerUid || order.ownerUid !== authUser.uid) {
-      audit.record({
-        requestId: getRequestId(req),
-        category: 'BILLING',
-        action: 'billing.cross_user_denied',
-        outcome: 'DENIED',
-        uid: authUser.uid,
-        method: req.method,
-        path: req.originalUrl || req.path,
-        statusCode: 403,
-        detail: `order=${orderId}`,
-      });
-      res.status(403).json({
-        error: 'This payment order does not belong to your account.',
-        code: 'ORDER_OWNER_MISMATCH',
-      });
-      return;
-    }
-
-    const valid = verifyRazorpayPaymentSignature({
-      orderId,
-      paymentId,
-      signature,
-      keySecret: readEnvSecret('RAZORPAY_KEY_SECRET'),
-    });
-    if (!valid) {
-      audit.record({
-        requestId: getRequestId(req),
-        category: 'BILLING',
-        action: 'billing.payment_failed',
-        outcome: 'DENIED',
-        uid: authUser.uid,
-        method: req.method,
-        path: req.originalUrl || req.path,
-        statusCode: 400,
-        detail: 'invalid_signature',
-      });
-      res.status(400).json({
-        error: 'Payment signature verification failed. Pro was not activated.',
-        code: 'PAYMENT_VERIFICATION_FAILED',
-      });
-      return;
-    }
-
-    let markResult: { alreadyProcessed: boolean };
-    try {
-      markResult = deps.orders.markOrderPaid(orderId, paymentId, authUser.uid);
-    } catch (err) {
-      const code = err instanceof Error ? err.message : 'ORDER_ERROR';
-      if (code === 'ORDER_OWNER_MISMATCH') {
-        audit.record({
-          requestId: getRequestId(req),
-          category: 'BILLING',
-          action: 'billing.cross_user_denied',
-          outcome: 'DENIED',
-          uid: authUser.uid,
-          method: req.method,
-          path: req.originalUrl || req.path,
-          statusCode: 403,
-        });
-        res.status(403).json({
-          error: 'This payment order does not belong to your account.',
-          code: 'ORDER_OWNER_MISMATCH',
+      if (!isRazorpayConfigured()) {
+        res.status(503).json({
+          error: 'Razorpay credentials are not configured on the server.',
+          code: 'RAZORPAY_NOT_CONFIGURED',
         });
         return;
       }
-      if (code === 'PAYMENT_ID_CONFLICT') {
-        audit.record({
-          requestId: getRequestId(req),
-          category: 'BILLING',
-          action: 'billing.payment_id_conflict',
-          outcome: 'DENIED',
-          uid: authUser.uid,
-          method: req.method,
-          path: req.originalUrl || req.path,
-          statusCode: 409,
-          detail: `payment=${paymentId}`,
-        });
-        res.status(409).json({
-          error: 'This payment ID has already been applied to a different order.',
-          code: 'PAYMENT_ID_CONFLICT',
+
+      const body = (req.body ?? {}) as {
+        razorpay_order_id?: unknown;
+        razorpay_payment_id?: unknown;
+        razorpay_signature?: unknown;
+      };
+      const orderId = typeof body.razorpay_order_id === 'string' ? body.razorpay_order_id.trim() : '';
+      const paymentId = typeof body.razorpay_payment_id === 'string' ? body.razorpay_payment_id.trim() : '';
+      const signature = typeof body.razorpay_signature === 'string' ? body.razorpay_signature.trim() : '';
+
+      if (!orderId || !paymentId || !signature) {
+        res.status(400).json({
+          error: 'Missing payment verification fields.',
+          code: 'PAYMENT_VERIFICATION_FAILED',
         });
         return;
       }
-      res.status(400).json({ error: 'Unable to finalize order.', code });
-      return;
-    }
 
-    let firestoreSync;
-    if (!markResult.alreadyProcessed) {
-      const activated = deps.authority.activateRazorpay({
-        uid: authUser.uid,
+      const valid = verifyRazorpayPaymentSignature({
         orderId,
         paymentId,
-        amountPaise: order.amountPaise,
-        currency: order.currency,
+        signature,
+        keySecret: readEnvSecret('RAZORPAY_KEY_SECRET'),
       });
-      firestoreSync = activated.syncPayload;
-      deps.onPlanTierChanged?.(
-        authUser.uid,
-        activated.snapshot.currentTier,
-        activated.snapshot.activePlan.dailyRequestsLimit
-      );
-      audit.record({
-        requestId: getRequestId(req),
-        category: 'BILLING',
-        action: 'billing.payment_verified',
-        outcome: 'SUCCESS',
-        uid: authUser.uid,
-        method: req.method,
-        path: req.originalUrl || req.path,
-        statusCode: 200,
-        detail: `order=${orderId}`,
-      });
-    } else {
-      audit.record({
-        requestId: getRequestId(req),
-        category: 'BILLING',
-        action: 'billing.payment_duplicate',
-        outcome: 'ALLOWED',
-        uid: authUser.uid,
-        method: req.method,
-        path: req.originalUrl || req.path,
-        statusCode: 200,
-        detail: `order=${orderId}`,
-      });
+      if (!valid) {
+        // Still validate order ownership/existence first so audit matches expected status codes
+        const existingOrder = await deps.store.getRazorpayOrder(orderId);
+        if (!existingOrder) {
+          res.status(400).json({
+            error: 'Order was not issued by this server or has expired.',
+            code: 'ORDER_NOT_FOUND',
+          });
+          return;
+        }
+        if (existingOrder.ownerUid && existingOrder.ownerUid !== authUser.uid) {
+          audit.record({
+            requestId: getRequestId(req),
+            category: 'BILLING',
+            action: 'billing.cross_user_denied',
+            outcome: 'DENIED',
+            uid: authUser.uid,
+            method: req.method,
+            path: req.originalUrl || req.path,
+            statusCode: 403,
+            detail: `order=${orderId}`,
+          });
+          res.status(403).json({
+            error: 'This payment order does not belong to your account.',
+            code: 'ORDER_OWNER_MISMATCH',
+          });
+          return;
+        }
+        audit.record({
+          requestId: getRequestId(req),
+          category: 'BILLING',
+          action: 'billing.payment_failed',
+          outcome: 'DENIED',
+          uid: authUser.uid,
+          method: req.method,
+          path: req.originalUrl || req.path,
+          statusCode: 400,
+          detail: 'invalid_signature',
+        });
+        res.status(400).json({
+          error: 'Payment signature verification failed. Pro was not activated.',
+          code: 'PAYMENT_VERIFICATION_FAILED',
+        });
+        return;
+      }
+
+      try {
+        const settled = await deps.store.settleRazorpayPayment({
+          uid: authUser.uid,
+          orderId,
+          paymentId,
+          amountPaise: SERVER_PLANS.PRO.amountPaise,
+          currency: 'INR',
+          allowCreateMissingOrder: false,
+        });
+
+        if (!settled.alreadyProcessed) {
+          deps.onPlanTierChanged?.(
+            authUser.uid,
+            settled.snapshot.currentTier,
+            settled.snapshot.activePlan.dailyRequestsLimit
+          );
+          audit.record({
+            requestId: getRequestId(req),
+            category: 'BILLING',
+            action: 'billing.payment_verified',
+            outcome: 'SUCCESS',
+            uid: authUser.uid,
+            method: req.method,
+            path: req.originalUrl || req.path,
+            statusCode: 200,
+            detail: `order=${orderId}`,
+          });
+        } else {
+          audit.record({
+            requestId: getRequestId(req),
+            category: 'BILLING',
+            action: 'billing.payment_duplicate',
+            outcome: 'ALLOWED',
+            uid: authUser.uid,
+            method: req.method,
+            path: req.originalUrl || req.path,
+            statusCode: 200,
+            detail: `order=${orderId}`,
+          });
+        }
+
+        res.json({
+          verified: true,
+          alreadyProcessed: settled.alreadyProcessed,
+          currentTier: settled.snapshot.currentTier,
+          billingMode: settled.snapshot.billingMode,
+          subscriptionStatus: settled.snapshot.subscriptionStatus,
+          demoUsed: settled.snapshot.demoUsed,
+          demoEligible: settled.snapshot.demoEligible,
+          subscription: settled.snapshot.subscription,
+          activePlan: settled.snapshot.activePlan,
+          history: settled.snapshot.history,
+          usage: settled.usage,
+          mediaUsage: settled.snapshot.mediaUsage,
+          message: settled.alreadyProcessed
+            ? 'Payment already verified — Pro plan is active.'
+            : 'Payment of ₹20 INR verified! Pro subscription is now active for 30 days.',
+        });
+      } catch (err) {
+        const code = err instanceof Error ? err.message : 'ORDER_ERROR';
+        if (code === 'ORDER_NOT_FOUND') {
+          res.status(400).json({
+            error: 'Order was not issued by this server or has expired.',
+            code: 'ORDER_NOT_FOUND',
+          });
+          return;
+        }
+        if (code === 'ORDER_OWNER_MISMATCH') {
+          audit.record({
+            requestId: getRequestId(req),
+            category: 'BILLING',
+            action: 'billing.cross_user_denied',
+            outcome: 'DENIED',
+            uid: authUser.uid,
+            method: req.method,
+            path: req.originalUrl || req.path,
+            statusCode: 403,
+            detail: `order=${orderId}`,
+          });
+          res.status(403).json({
+            error: 'This payment order does not belong to your account.',
+            code: 'ORDER_OWNER_MISMATCH',
+          });
+          return;
+        }
+        if (code === 'PAYMENT_ID_CONFLICT') {
+          audit.record({
+            requestId: getRequestId(req),
+            category: 'BILLING',
+            action: 'billing.payment_id_conflict',
+            outcome: 'DENIED',
+            uid: authUser.uid,
+            method: req.method,
+            path: req.originalUrl || req.path,
+            statusCode: 409,
+            detail: `payment=${paymentId}`,
+          });
+          res.status(409).json({
+            error: 'This payment ID has already been applied to a different order.',
+            code: 'PAYMENT_ID_CONFLICT',
+          });
+          return;
+        }
+        res.status(400).json({ error: 'Unable to finalize order.', code });
+      }
     }
+  );
 
-    const snapshot = deps.authority.getSnapshot(authUser.uid);
-    res.json({
-      verified: true,
-      alreadyProcessed: markResult.alreadyProcessed,
-      currentTier: snapshot.currentTier,
-      billingMode: snapshot.billingMode,
-      subscriptionStatus: snapshot.subscriptionStatus,
-      demoUsed: snapshot.demoUsed,
-      demoEligible: snapshot.demoEligible,
-      subscription: snapshot.subscription,
-      activePlan: snapshot.activePlan,
-      history: snapshot.history,
-      usage:
-        deps.getDailyUsage?.(authUser.uid) ?? {
-          used: 0,
-          limit: snapshot.activePlan.dailyRequestsLimit,
-        },
-      mediaUsage: snapshot.mediaUsage,
-      ...(firestoreSync ? { firestoreSync } : {}),
-      message: markResult.alreadyProcessed
-        ? 'Payment already verified — Pro plan is active.'
-        : 'Payment of ₹20 INR verified! Pro subscription is now active for 30 days.',
-    });
-  });
-
-  // POST /api/v1/plans/webhook — Raw-body HMAC verification & idempotent lifecycle handling
-  router.post('/webhook', publicRateLimiter, (req: Request, res: Response) => {
+  // POST /api/v1/plans/webhook — Raw-body HMAC verification & atomic Firestore deduplication
+  router.post('/webhook', publicRateLimiter, async (req: Request, res: Response) => {
     const webhookSecret = readEnvSecret('RAZORPAY_WEBHOOK_SECRET');
     if (!webhookSecret) {
       res.status(503).json({
@@ -810,7 +751,6 @@ export function createBillingRouter(deps: BillingRouterDeps): Router {
     const orderEntity = event.payload?.order?.entity;
     const refund = event.payload?.refund?.entity;
     const subscriptionEntity = event.payload?.subscription?.entity;
-
     const entityId =
       payment?.id || refund?.id || orderEntity?.id || subscriptionEntity?.id || '';
     const eventKey = buildWebhookEventKey(
@@ -820,47 +760,170 @@ export function createBillingRouter(deps: BillingRouterDeps): Router {
       rawBody
     );
 
-    if (deps.orders.markWebhookEventProcessed(eventKey)) {
-      audit.record({
-        requestId: getRequestId(req),
-        category: 'WEBHOOK',
-        action: 'webhook.duplicate',
-        outcome: 'ALLOWED',
-        method: req.method,
-        path: req.originalUrl || req.path,
-        statusCode: 200,
-        detail: eventName,
-      });
-      res.json({ received: true, duplicate: true, event: eventName });
-      return;
-    }
+    try {
+      // Activation / Renewal events
+      if (eventName === 'payment.captured' || eventName === 'order.paid' || eventName === 'subscription.charged') {
+        const paymentId = payment?.id;
+        const orderId = payment?.order_id || orderEntity?.id;
+        const amount = payment?.amount ?? orderEntity?.amount;
+        const currency = payment?.currency ?? orderEntity?.currency;
 
-    // Activation / Renewal events
-    if (eventName === 'payment.captured' || eventName === 'order.paid' || eventName === 'subscription.charged') {
-      const paymentId = payment?.id;
-      const orderId = payment?.order_id || orderEntity?.id;
-      const amount = payment?.amount ?? orderEntity?.amount;
-      const currency = payment?.currency ?? orderEntity?.currency;
+        if (!paymentId || !orderId || amount !== SERVER_PLANS.PRO.amountPaise || currency !== 'INR') {
+          const dup = await deps.store.claimWebhookEventIfNew(eventKey, eventName);
+          if (dup) {
+            res.json({ received: true, duplicate: true, event: eventName });
+            return;
+          }
+          res.json({ received: true, ignored: true, reason: 'invalid_amount_or_ids' });
+          return;
+        }
 
-      if (
-        !paymentId ||
-        !orderId ||
-        amount !== SERVER_PLANS.PRO.amountPaise ||
-        currency !== 'INR'
-      ) {
-        res.json({ received: true, ignored: true, reason: 'invalid_amount_or_ids' });
-        return;
+        const tracked = await deps.store.resolveOrderOwnerFromWebhook({ orderId, paymentId });
+        const ownerUid =
+          tracked.ownerUid ||
+          (typeof payment?.notes?.userId === 'string' && payment.notes.userId.trim()) ||
+          (typeof orderEntity?.notes?.userId === 'string' && orderEntity.notes.userId.trim()) ||
+          '';
+
+        if (!ownerUid) {
+          const dup = await deps.store.claimWebhookEventIfNew(eventKey, eventName);
+          if (dup) {
+            res.json({ received: true, duplicate: true, event: eventName });
+            return;
+          }
+          audit.record({
+            requestId: getRequestId(req),
+            category: 'WEBHOOK',
+            action: 'webhook.missing_owner_ignored',
+            outcome: 'DENIED',
+            method: req.method,
+            path: req.originalUrl || req.path,
+            statusCode: 200,
+            detail: eventName,
+          });
+          res.json({ received: true, ignored: true, reason: 'missing_owner_uid' });
+          return;
+        }
+
+        try {
+          const settled = await deps.store.settleRazorpayPayment({
+            uid: ownerUid,
+            orderId,
+            paymentId,
+            amountPaise: amount,
+            currency,
+            allowCreateMissingOrder: true,
+            webhookEvent: { eventKey, eventName },
+          });
+
+          if (settled.duplicateWebhook || settled.alreadyProcessed) {
+            audit.record({
+              requestId: getRequestId(req),
+              category: 'WEBHOOK',
+              action: 'webhook.duplicate',
+              outcome: 'ALLOWED',
+              uid: ownerUid,
+              method: req.method,
+              path: req.originalUrl || req.path,
+              statusCode: 200,
+              detail: eventName,
+            });
+            res.json({ received: true, duplicate: true, event: eventName });
+            return;
+          }
+
+          deps.onPlanTierChanged?.(
+            ownerUid,
+            settled.snapshot.currentTier,
+            settled.snapshot.activePlan.dailyRequestsLimit
+          );
+          audit.record({
+            requestId: getRequestId(req),
+            category: 'WEBHOOK',
+            action: 'webhook.activated',
+            outcome: 'SUCCESS',
+            uid: ownerUid,
+            method: req.method,
+            path: req.originalUrl || req.path,
+            statusCode: 200,
+            detail: `${eventName} order=${orderId}`,
+          });
+          res.json({ received: true, activated: true, event: eventName });
+          return;
+        } catch {
+          res.json({ received: true, ignored: true, reason: 'order_conflict' });
+          return;
+        }
       }
 
-      const trackedOrder = deps.orders.getOrder(orderId);
-      const ownerUid =
-        trackedOrder?.ownerUid ||
-        (typeof payment?.notes?.userId === 'string' && payment.notes.userId.trim()) ||
-        (typeof orderEntity?.notes?.userId === 'string' && orderEntity.notes.userId.trim()) ||
-        '';
+      // Cancellation / Halt / Refund events
+      if (
+        eventName === 'subscription.cancelled' ||
+        eventName === 'subscription.halted' ||
+        eventName === 'payment.refunded' ||
+        eventName === 'refund.processed'
+      ) {
+        const targetPaymentId = refund?.payment_id || payment?.id;
+        const tracked = await deps.store.resolveOrderOwnerFromWebhook({
+          paymentId: targetPaymentId,
+          orderId: payment?.order_id,
+        });
+        const ownerUid =
+          tracked.ownerUid ||
+          (typeof subscriptionEntity?.notes?.userId === 'string' && subscriptionEntity.notes.userId.trim()) ||
+          (typeof payment?.notes?.userId === 'string' && payment.notes.userId.trim()) ||
+          '';
 
-      // Never activate Pro if no authenticated owner UID can be resolved
-      if (!ownerUid) {
+        if (ownerUid) {
+          const cancelled = await deps.store.cancelSubscription(
+            ownerUid,
+            `Subscription ended via Razorpay event (${eventName}).`,
+            {
+              orderId: tracked.orderId,
+              paymentId: targetPaymentId,
+              orderStatus: eventName.includes('refund') ? 'refunded' : 'cancelled',
+              webhookEvent: { eventKey, eventName },
+            }
+          );
+          if (cancelled.duplicateWebhook) {
+            audit.record({
+              requestId: getRequestId(req),
+              category: 'WEBHOOK',
+              action: 'webhook.duplicate',
+              outcome: 'ALLOWED',
+              uid: ownerUid,
+              method: req.method,
+              path: req.originalUrl || req.path,
+              statusCode: 200,
+              detail: eventName,
+            });
+            res.json({ received: true, duplicate: true, event: eventName });
+            return;
+          }
+          deps.onPlanTierChanged?.(
+            ownerUid,
+            cancelled.snapshot.currentTier,
+            cancelled.snapshot.activePlan.dailyRequestsLimit
+          );
+          audit.record({
+            requestId: getRequestId(req),
+            category: 'WEBHOOK',
+            action: 'webhook.cancelled',
+            outcome: 'SUCCESS',
+            uid: ownerUid,
+            method: req.method,
+            path: req.originalUrl || req.path,
+            statusCode: 200,
+            detail: eventName,
+          });
+          res.json({ received: true, cancelled: true, event: eventName });
+          return;
+        }
+        const dup = await deps.store.claimWebhookEventIfNew(eventKey, eventName);
+        if (dup) {
+          res.json({ received: true, duplicate: true, event: eventName });
+          return;
+        }
         audit.record({
           requestId: getRequestId(req),
           category: 'WEBHOOK',
@@ -875,179 +938,68 @@ export function createBillingRouter(deps: BillingRouterDeps): Router {
         return;
       }
 
-      if (deps.orders.isPaymentProcessed(paymentId)) {
-        audit.record({
-          requestId: getRequestId(req),
-          category: 'WEBHOOK',
-          action: 'webhook.duplicate',
-          outcome: 'ALLOWED',
-          uid: ownerUid,
-          method: req.method,
-          path: req.originalUrl || req.path,
-          statusCode: 200,
-          detail: eventName,
-        });
-        res.json({ received: true, duplicate: true, event: eventName });
-        return;
-      }
-
-      if (trackedOrder) {
-        try {
-          const marked = deps.orders.markOrderPaid(orderId, paymentId, ownerUid);
-          if (marked.alreadyProcessed) {
+      // Expiration events
+      if (eventName === 'subscription.expired' || eventName === 'subscription.completed') {
+        const ownerUid =
+          (typeof subscriptionEntity?.notes?.userId === 'string' && subscriptionEntity.notes.userId.trim()) ||
+          '';
+        if (ownerUid) {
+          const expired = await deps.store.expireSubscription(
+            ownerUid,
+            `Subscription expired via Razorpay event (${eventName}).`,
+            { eventKey, eventName }
+          );
+          if (expired.duplicateWebhook) {
             res.json({ received: true, duplicate: true, event: eventName });
             return;
           }
-        } catch {
-          res.json({ received: true, ignored: true, reason: 'order_conflict' });
+          deps.onPlanTierChanged?.(
+            ownerUid,
+            expired.snapshot.currentTier,
+            expired.snapshot.activePlan.dailyRequestsLimit
+          );
+          audit.record({
+            requestId: getRequestId(req),
+            category: 'WEBHOOK',
+            action: 'webhook.expired',
+            outcome: 'SUCCESS',
+            uid: ownerUid,
+            method: req.method,
+            path: req.originalUrl || req.path,
+            statusCode: 200,
+            detail: eventName,
+          });
+          res.json({ received: true, expired: true, event: eventName });
           return;
         }
-      } else {
-        // Track order created prior to restart so subsequent duplicate webhooks are caught
-        deps.orders.registerOrder({
-          orderId,
-          ownerUid,
-          amountPaise: amount,
-          currency,
-          receipt: `wh_${orderId.slice(0, 24)}`,
-        });
-        deps.orders.markOrderPaid(orderId, paymentId, ownerUid);
-      }
-
-      const activated = deps.authority.activateRazorpay({
-        uid: ownerUid,
-        orderId,
-        paymentId,
-        amountPaise: amount,
-        currency,
-      });
-      deps.onPlanTierChanged?.(
-        ownerUid,
-        activated.snapshot.currentTier,
-        activated.snapshot.activePlan.dailyRequestsLimit
-      );
-      audit.record({
-        requestId: getRequestId(req),
-        category: 'WEBHOOK',
-        action: 'webhook.activated',
-        outcome: 'SUCCESS',
-        uid: ownerUid,
-        method: req.method,
-        path: req.originalUrl || req.path,
-        statusCode: 200,
-        detail: `${eventName} order=${orderId}`,
-      });
-      res.json({ received: true, activated: true, event: eventName });
-      return;
-    }
-
-    // Cancellation / Halt / Refund events
-    if (
-      eventName === 'subscription.cancelled' ||
-      eventName === 'subscription.halted' ||
-      eventName === 'payment.refunded' ||
-      eventName === 'refund.processed'
-    ) {
-      const targetPaymentId = refund?.payment_id || payment?.id;
-      const targetOrder = targetPaymentId
-        ? deps.orders.findOrderByPaymentId(targetPaymentId)
-        : payment?.order_id
-        ? deps.orders.getOrder(payment.order_id)
-        : undefined;
-      const ownerUid =
-        targetOrder?.ownerUid ||
-        (typeof subscriptionEntity?.notes?.userId === 'string' && subscriptionEntity.notes.userId.trim()) ||
-        (typeof payment?.notes?.userId === 'string' && payment.notes.userId.trim()) ||
-        '';
-
-      if (ownerUid) {
-        if (targetOrder) {
-          deps.orders.markOrderStatus(
-            targetOrder.orderId,
-            eventName.includes('refund') ? 'refunded' : 'cancelled'
-          );
+        const dup = await deps.store.claimWebhookEventIfNew(eventKey, eventName);
+        if (dup) {
+          res.json({ received: true, duplicate: true, event: eventName });
+          return;
         }
-        const cancelled = deps.authority.cancelSubscription(
-          ownerUid,
-          `Subscription ended via Razorpay event (${eventName}).`
-        );
-        deps.onPlanTierChanged?.(
-          ownerUid,
-          cancelled.snapshot.currentTier,
-          cancelled.snapshot.activePlan.dailyRequestsLimit
-        );
         audit.record({
           requestId: getRequestId(req),
           category: 'WEBHOOK',
-          action: 'webhook.cancelled',
-          outcome: 'SUCCESS',
-          uid: ownerUid,
+          action: 'webhook.missing_owner_ignored',
+          outcome: 'DENIED',
           method: req.method,
           path: req.originalUrl || req.path,
           statusCode: 200,
           detail: eventName,
         });
-        res.json({ received: true, cancelled: true, event: eventName });
+        res.json({ received: true, ignored: true, reason: 'missing_owner_uid' });
         return;
       }
-      audit.record({
-        requestId: getRequestId(req),
-        category: 'WEBHOOK',
-        action: 'webhook.missing_owner_ignored',
-        outcome: 'DENIED',
-        method: req.method,
-        path: req.originalUrl || req.path,
-        statusCode: 200,
-        detail: eventName,
-      });
-      res.json({ received: true, ignored: true, reason: 'missing_owner_uid' });
-      return;
-    }
 
-    // Expiration events
-    if (eventName === 'subscription.expired' || eventName === 'subscription.completed') {
-      const ownerUid =
-        (typeof subscriptionEntity?.notes?.userId === 'string' && subscriptionEntity.notes.userId.trim()) ||
-        '';
-      if (ownerUid) {
-        const expired = deps.authority.expireSubscription(
-          ownerUid,
-          `Subscription expired via Razorpay event (${eventName}).`
-        );
-        deps.onPlanTierChanged?.(
-          ownerUid,
-          expired.snapshot.currentTier,
-          expired.snapshot.activePlan.dailyRequestsLimit
-        );
-        audit.record({
-          requestId: getRequestId(req),
-          category: 'WEBHOOK',
-          action: 'webhook.expired',
-          outcome: 'SUCCESS',
-          uid: ownerUid,
-          method: req.method,
-          path: req.originalUrl || req.path,
-          statusCode: 200,
-          detail: eventName,
-        });
-        res.json({ received: true, expired: true, event: eventName });
+      const dup = await deps.store.claimWebhookEventIfNew(eventKey, eventName);
+      if (dup) {
+        res.json({ received: true, duplicate: true, event: eventName });
         return;
       }
-      audit.record({
-        requestId: getRequestId(req),
-        category: 'WEBHOOK',
-        action: 'webhook.missing_owner_ignored',
-        outcome: 'DENIED',
-        method: req.method,
-        path: req.originalUrl || req.path,
-        statusCode: 200,
-        detail: eventName,
-      });
-      res.json({ received: true, ignored: true, reason: 'missing_owner_uid' });
-      return;
+      res.json({ received: true, ignored: true, event: eventName });
+    } catch {
+      res.status(500).json({ error: 'Unable to process webhook event.' });
     }
-
-    res.json({ received: true, ignored: true, event: eventName });
   });
 
   // POST /api/v1/plans/cancel & POST /api/v1/plans/downgrade — Authenticated cancellation
@@ -1055,45 +1007,44 @@ export function createBillingRouter(deps: BillingRouterDeps): Router {
     const authUser = await requireAuth(req, res);
     if (!authUser) return;
 
-    const cancelled = deps.authority.cancelSubscription(
-      authUser.uid,
-      'Cancelled by user from plan settings.'
-    );
-    deps.onPlanTierChanged?.(
-      authUser.uid,
-      cancelled.snapshot.currentTier,
-      cancelled.snapshot.activePlan.dailyRequestsLimit
-    );
-    audit.record({
-      requestId: getRequestId(req),
-      category: 'BILLING',
-      action: 'billing.cancelled',
-      outcome: 'SUCCESS',
-      uid: authUser.uid,
-      method: req.method,
-      path: req.originalUrl || req.path,
-      statusCode: 200,
-    });
-    res.json({
-      cancelled: true,
-      downgraded: true,
-      currentTier: cancelled.snapshot.currentTier,
-      billingMode: cancelled.snapshot.billingMode,
-      subscriptionStatus: cancelled.snapshot.subscriptionStatus,
-      demoUsed: cancelled.snapshot.demoUsed,
-      demoEligible: cancelled.snapshot.demoEligible,
-      subscription: cancelled.snapshot.subscription,
-      activePlan: cancelled.snapshot.activePlan,
-      history: cancelled.snapshot.history,
-      usage:
-        deps.getDailyUsage?.(authUser.uid) ?? {
-          used: 0,
-          limit: cancelled.snapshot.activePlan.dailyRequestsLimit,
-        },
-      mediaUsage: cancelled.snapshot.mediaUsage,
-      firestoreSync: cancelled.syncPayload,
-      message: 'Subscription cancelled. Your account is now on the Free plan (₹0/month).',
-    });
+    try {
+      const cancelled = await deps.store.cancelSubscription(
+        authUser.uid,
+        'Cancelled by user from plan settings.'
+      );
+      deps.onPlanTierChanged?.(
+        authUser.uid,
+        cancelled.snapshot.currentTier,
+        cancelled.snapshot.activePlan.dailyRequestsLimit
+      );
+      audit.record({
+        requestId: getRequestId(req),
+        category: 'BILLING',
+        action: 'billing.cancelled',
+        outcome: 'SUCCESS',
+        uid: authUser.uid,
+        method: req.method,
+        path: req.originalUrl || req.path,
+        statusCode: 200,
+      });
+      res.json({
+        cancelled: true,
+        downgraded: true,
+        currentTier: cancelled.snapshot.currentTier,
+        billingMode: cancelled.snapshot.billingMode,
+        subscriptionStatus: cancelled.snapshot.subscriptionStatus,
+        demoUsed: cancelled.snapshot.demoUsed,
+        demoEligible: cancelled.snapshot.demoEligible,
+        subscription: cancelled.snapshot.subscription,
+        activePlan: cancelled.snapshot.activePlan,
+        history: cancelled.snapshot.history,
+        usage: cancelled.usage,
+        mediaUsage: cancelled.snapshot.mediaUsage,
+        message: 'Subscription cancelled. Your account is now on the Free plan (₹0/month).',
+      });
+    } catch {
+      res.status(500).json({ error: 'Unable to cancel subscription right now.' });
+    }
   };
 
   router.post('/cancel', requireAuthMiddleware, mutationRateLimiter, rejectSpoofed, handleCancel);

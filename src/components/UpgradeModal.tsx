@@ -5,7 +5,6 @@ import { nexoraApi } from '../lib/nexoraApi';
 import { ApiError } from '../lib/apiClient';
 import {
   listCloudSubscriptionHistory,
-  persistBillingSyncToFirestore,
   type StoredSubscriptionHistoryRecord,
 } from '../lib/firestoreStore';
 
@@ -175,10 +174,7 @@ export function UpgradeModal({
     setNotice(null);
     try {
       const res = await nexoraApi.activateDemoPro();
-      if (res.firestoreSync && userId) {
-        await persistBillingSyncToFirestore(userId, res.firestoreSync).catch(() => {
-          // Backend remains authoritative even if Firestore write fails offline
-        });
+      if (userId) {
         listCloudSubscriptionHistory(userId)
           .then((records) => setCloudHistory(records))
           .catch(() => {});
@@ -250,8 +246,7 @@ export function UpgradeModal({
                 razorpay_signature: payment.razorpay_signature,
               })
               .then(async (verified) => {
-                if (verified.firestoreSync && userId) {
-                  await persistBillingSyncToFirestore(userId, verified.firestoreSync).catch(() => {});
+                if (userId) {
                   listCloudSubscriptionHistory(userId)
                     .then((records) => setCloudHistory(records))
                     .catch(() => {});
@@ -310,8 +305,7 @@ export function UpgradeModal({
     setNotice(null);
     try {
       const res = await nexoraApi.cancelSubscription();
-      if (res.firestoreSync && userId) {
-        await persistBillingSyncToFirestore(userId, res.firestoreSync).catch(() => {});
+      if (userId) {
         listCloudSubscriptionHistory(userId)
           .then((records) => setCloudHistory(records))
           .catch(() => {});

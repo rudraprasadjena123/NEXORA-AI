@@ -15,12 +15,9 @@ import {
   generateVisualExplanation,
   type VisualDiagramType,
 } from './server/ai/visualService';
-import {
-  RazorpayOrderStore,
-} from './server/ai/razorpayBilling';
-import { SubscriptionAuthority } from './server/ai/subscriptionAuthority';
+import { ServerPersistenceStore, type PersistedProfileRecord } from './server/ai/firestorePersistence';
 import { createBillingRouter } from './server/ai/billingRoutes';
-import { defaultFirebaseTokenVerifier, type VerifiedAuthUser } from './server/ai/authVerifier';
+import { defaultFirebaseTokenVerifier } from './server/ai/authVerifier';
 import { defaultAuditLogger } from './server/ai/securityAudit';
 import {
   apiNotFoundHandler,
@@ -58,9 +55,8 @@ const VALID_TASKS: TaskCategory[] = [
 
 const app = express();
 const router = new ModelRouter();
-const subscriptionAuthority = new SubscriptionAuthority();
-const razorpayOrders = new RazorpayOrderStore();
-// Keep shared router quota high so SubscriptionAuthority strictly enforces per-user daily limits.
+const persistenceStore = new ServerPersistenceStore();
+// Keep shared router quota high so ServerPersistenceStore strictly enforces per-user daily limits in Firestore.
 router.setDailyLimit(100_000);
 
 const onRateLimitDenied = (req: Request, uid: string, retryAfterSeconds: number) => {
@@ -96,33 +92,7 @@ const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS ?? '')
   .map((o) => o.trim().replace(/\/+$/, ''))
   .filter(Boolean);
 
-interface PreviewProfile {
-  id: string;
-  fullName: string;
-  email: string;
-  defaultTaskCategory: TaskCategory;
-  theme: 'light' | 'dark' | 'system';
-  plan: string;
-  updatedAt: string;
-}
-
-const profilesByUid = new Map<string, PreviewProfile>();
-
-function getOrCreateProfile(user: VerifiedAuthUser): PreviewProfile {
-  const existing = profilesByUid.get(user.uid);
-  if (existing) return existing;
-  const created: PreviewProfile = {
-    id: user.uid,
-    fullName: (user.name || user.email?.split('@')[0] || 'Workspace User').slice(0, 120),
-    email: user.email || '',
-    defaultTaskCategory: 'general',
-    theme: 'light',
-    plan: subscriptionAuthority.getActivePlan(user.uid).tier,
-    updatedAt: new Date().toISOString(),
-  };
-  profilesByUid.set(user.uid, created);
-  return created;
-}
+const persistenceMode = () => persistenceStore.adapter.mode;
 
 function sanitizeResponses(input: unknown, maxItems: number): ProviderResponse[] {
   if (!Array.isArray(input)) return [];
@@ -212,29 +182,22 @@ app.get(
   requireAuth,
   readRateLimiter,
   rejectSpoofed,
-  (req: Request, res: Response) => {
+  async (req: Request, res: Response) => {
     const authUser = getVerifiedAuthUser(req)!;
-    res.setHeader('Cache-Control', 'no-store');
-    res.json(subscriptionAuthority.getUserUsageSummary(authUser.uid));
+    try {
+      res.setHeader('Cache-Control', 'no-store');
+      res.json(await persistenceStore.getUserUsageSummary(authUser.uid));
+    } catch {
+      res.status(500).json({ error: 'Unable to load usage summary right now.' });
+    }
   }
 );
 
 app.use(
   '/api/v1/plans',
   createBillingRouter({
-    authority: subscriptionAuthority,
-    orders: razorpayOrders,
+    store: persistenceStore,
     audit: defaultAuditLogger,
-    getDailyUsage: (uid) =>
-      uid
-        ? subscriptionAuthority.getDailyUsage(uid)
-        : { used: 0, limit: SERVER_PLANS.FREE.dailyRequestsLimit },
-    onPlanTierChanged: (uid, tier) => {
-      const existing = profilesByUid.get(uid);
-      if (existing) {
-        profilesByUid.set(uid, { ...existing, plan: tier, updatedAt: new Date().toISOString() });
-      }
-    },
   })
 );
 
@@ -265,7 +228,7 @@ app.post(
         ? (rawTask as TaskCategory)
         : 'general';
 
-      const snapshot = subscriptionAuthority.getSnapshot(authUser.uid);
+      const snapshot = await persistenceStore.getSnapshot(authUser.uid);
       const activePlan = snapshot.activePlan;
       const modelIds = Array.isArray(body.modelIds)
         ? body.modelIds.filter((id): id is string => typeof id === 'string').slice(0, 8)
@@ -285,7 +248,7 @@ app.post(
           ? body.idempotencyKey
           : undefined;
 
-      subscriptionAuthority.consumeDailyRequest(authUser.uid, 1);
+      const userUsage = await persistenceStore.consumeDailyRequest(authUser.uid, 1);
 
       const result = await router.askArena({
         prompt,
@@ -296,7 +259,7 @@ app.post(
       });
 
       for (const r of result.responses) {
-        subscriptionAuthority.recordUserUsage(authUser.uid, {
+        await persistenceStore.recordUserUsage(authUser.uid, {
           provider: r.provider,
           modelId: r.modelId,
           requestType: 'ARENA',
@@ -307,8 +270,6 @@ app.post(
           ...(r.errorCode ? { errorCode: r.errorCode } : {}),
         });
       }
-
-      const userUsage = subscriptionAuthority.getDailyUsage(authUser.uid);
       defaultAuditLogger.record({
         requestId: getRequestId(req),
         category: 'AI',
@@ -380,8 +341,14 @@ app.post(
       ? (rawTask as TaskCategory)
       : 'general';
 
-    const snapshot = subscriptionAuthority.getSnapshot(authUser.uid);
-    const activePlan = snapshot.activePlan;
+    let activePlan = SERVER_PLANS.FREE;
+    try {
+      const snapshot = await persistenceStore.getSnapshot(authUser.uid);
+      activePlan = snapshot.activePlan;
+    } catch {
+      res.status(500).json({ error: 'Unable to load account plan right now.' });
+      return;
+    }
     const modelIds = Array.isArray(body.modelIds)
       ? body.modelIds.filter((id): id is string => typeof id === 'string').slice(0, 8)
       : undefined;
@@ -394,23 +361,29 @@ app.post(
       return;
     }
 
+    let userUsage: { used: number; limit: number };
     try {
-      subscriptionAuthority.consumeDailyRequest(authUser.uid, 1);
-    } catch {
-      defaultAuditLogger.record({
-        requestId: getRequestId(req),
-        category: 'QUOTA',
-        action: 'arena.stream_quota_exceeded',
-        outcome: 'DENIED',
-        uid: authUser.uid,
-        method: req.method,
-        path: req.originalUrl || req.path,
-        statusCode: 429,
-      });
-      res.status(429).json({
-        error: 'Daily request quota reached for your account. Upgrade to Pro or try again tomorrow.',
-        code: 'DAILY_QUOTA_EXCEEDED',
-      });
+      userUsage = await persistenceStore.consumeDailyRequest(authUser.uid, 1);
+    } catch (err) {
+      const code = err instanceof Error ? err.message : '';
+      if (code === 'DAILY_QUOTA_EXCEEDED') {
+        defaultAuditLogger.record({
+          requestId: getRequestId(req),
+          category: 'QUOTA',
+          action: 'arena.stream_quota_exceeded',
+          outcome: 'DENIED',
+          uid: authUser.uid,
+          method: req.method,
+          path: req.originalUrl || req.path,
+          statusCode: 429,
+        });
+        res.status(429).json({
+          error: 'Daily request quota reached for your account. Upgrade to Pro or try again tomorrow.',
+          code: 'DAILY_QUOTA_EXCEEDED',
+        });
+        return;
+      }
+      res.status(500).json({ error: 'Unable to check daily quota right now.' });
       return;
     }
 
@@ -438,12 +411,12 @@ app.post(
       res.write(`data: ${JSON.stringify(event)}\n\n`);
     };
 
+    const pendingUsageWrites: Promise<void>[] = [];
     try {
       await router.streamArena(
         { prompt, taskCategory, modelIds, autoRoute, idempotencyKey },
         (event) => {
           if (event.type === 'meta') {
-            const userUsage = subscriptionAuthority.getDailyUsage(authUser.uid);
             writeEvent({
               ...event,
               dailyUsed: userUsage.used,
@@ -453,21 +426,24 @@ app.post(
           }
           if (event.type === 'model.done') {
             const r = event.response;
-            subscriptionAuthority.recordUserUsage(authUser.uid, {
-              provider: r.provider,
-              modelId: r.modelId,
-              requestType: 'ARENA',
-              outcome: r.status,
-              latencyMs: r.latencyMs,
-              inputTokens: r.inputTokens ?? 0,
-              outputTokens: r.outputTokens ?? 0,
-              ...(r.errorCode ? { errorCode: r.errorCode } : {}),
-            });
+            pendingUsageWrites.push(
+              persistenceStore
+                .recordUserUsage(authUser.uid, {
+                  provider: r.provider,
+                  modelId: r.modelId,
+                  requestType: 'ARENA',
+                  outcome: r.status,
+                  latencyMs: r.latencyMs,
+                  inputTokens: r.inputTokens ?? 0,
+                  outputTokens: r.outputTokens ?? 0,
+                  ...(r.errorCode ? { errorCode: r.errorCode } : {}),
+                })
+                .catch(() => {})
+            );
             writeEvent(event);
             return;
           }
           if (event.type === 'complete') {
-            const userUsage = subscriptionAuthority.getDailyUsage(authUser.uid);
             writeEvent({
               ...event,
               result: {
@@ -482,6 +458,7 @@ app.post(
         },
         abortController.signal
       );
+      await Promise.allSettled(pendingUsageWrites);
       defaultAuditLogger.record({
         requestId: getRequestId(req),
         category: 'AI',
@@ -514,20 +491,27 @@ app.get(
   requireAuth,
   readRateLimiter,
   rejectSpoofed,
-  (req: Request, res: Response) => {
+  async (req: Request, res: Response) => {
     const authUser = getVerifiedAuthUser(req)!;
-    const profile = getOrCreateProfile(authUser);
-    const snapshot = subscriptionAuthority.getSnapshot(authUser.uid);
-    res.setHeader('Cache-Control', 'no-store');
-    res.json({
-      ...profile,
-      plan: snapshot.activePlan.tier,
-      planTier: snapshot.activePlan.tier,
-      billingMode: snapshot.billingMode,
-      usage: subscriptionAuthority.getDailyUsage(authUser.uid),
-      mediaUsage: snapshot.mediaUsage,
-      persistenceMode: 'preview-memory',
-    });
+    try {
+      const [profile, snapshot, usage] = await Promise.all([
+        persistenceStore.getOrCreateProfile(authUser),
+        persistenceStore.getSnapshot(authUser.uid),
+        persistenceStore.getDailyUsage(authUser.uid),
+      ]);
+      res.setHeader('Cache-Control', 'no-store');
+      res.json({
+        ...profile,
+        plan: snapshot.activePlan.tier,
+        planTier: snapshot.activePlan.tier,
+        billingMode: snapshot.billingMode,
+        usage,
+        mediaUsage: snapshot.mediaUsage,
+        persistenceMode: persistenceMode(),
+      });
+    } catch {
+      res.status(500).json({ error: 'Unable to load profile right now.' });
+    }
   }
 );
 
@@ -536,60 +520,63 @@ app.put(
   requireAuth,
   readRateLimiter,
   rejectSpoofed,
-  (req: Request, res: Response) => {
+  async (req: Request, res: Response) => {
     const authUser = getVerifiedAuthUser(req)!;
-    const current = getOrCreateProfile(authUser);
-    const body = (req.body ?? {}) as {
-      fullName?: unknown;
-      defaultTaskCategory?: unknown;
-      theme?: unknown;
-    };
-    const fullName = typeof body.fullName === 'string' ? body.fullName.trim() : current.fullName;
-    if (!fullName || fullName.length > 120) {
-      res.status(400).json({ error: 'Display name must be between 1 and 120 characters.' });
-      return;
-    }
-    const rawTask =
-      typeof body.defaultTaskCategory === 'string'
-        ? body.defaultTaskCategory
+    try {
+      const current = await persistenceStore.getOrCreateProfile(authUser);
+      const body = (req.body ?? {}) as {
+        fullName?: unknown;
+        defaultTaskCategory?: unknown;
+        theme?: unknown;
+      };
+      const fullName = typeof body.fullName === 'string' ? body.fullName.trim() : current.fullName;
+      if (!fullName || fullName.length > 120) {
+        res.status(400).json({ error: 'Display name must be between 1 and 120 characters.' });
+        return;
+      }
+      const rawTask =
+        typeof body.defaultTaskCategory === 'string'
+          ? body.defaultTaskCategory
+          : current.defaultTaskCategory;
+      const defaultTaskCategory: TaskCategory = VALID_TASKS.includes(rawTask as TaskCategory)
+        ? (rawTask as TaskCategory)
         : current.defaultTaskCategory;
-    const defaultTaskCategory: TaskCategory = VALID_TASKS.includes(rawTask as TaskCategory)
-      ? (rawTask as TaskCategory)
-      : current.defaultTaskCategory;
-    const rawTheme = typeof body.theme === 'string' ? body.theme : current.theme;
-    const theme: PreviewProfile['theme'] =
-      rawTheme === 'light' || rawTheme === 'dark' || rawTheme === 'system'
-        ? rawTheme
-        : current.theme;
+      const rawTheme = typeof body.theme === 'string' ? body.theme : current.theme;
+      const theme: PersistedProfileRecord['theme'] =
+        rawTheme === 'light' || rawTheme === 'dark' || rawTheme === 'system'
+          ? rawTheme
+          : current.theme;
 
-    const snapshot = subscriptionAuthority.getSnapshot(authUser.uid);
-    const updated: PreviewProfile = {
-      ...current,
-      fullName,
-      defaultTaskCategory,
-      theme,
-      plan: snapshot.activePlan.tier,
-      updatedAt: new Date().toISOString(),
-    };
-    profilesByUid.set(authUser.uid, updated);
+      const updated = await persistenceStore.updateProfile(authUser, {
+        fullName,
+        defaultTaskCategory,
+        theme,
+      });
+      const [snapshot, usage] = await Promise.all([
+        persistenceStore.getSnapshot(authUser.uid),
+        persistenceStore.getDailyUsage(authUser.uid),
+      ]);
 
-    defaultAuditLogger.record({
-      requestId: getRequestId(req),
-      category: 'PROFILE',
-      action: 'profile.updated',
-      outcome: 'SUCCESS',
-      uid: authUser.uid,
-      method: req.method,
-      path: req.originalUrl || req.path,
-      statusCode: 200,
-    });
+      defaultAuditLogger.record({
+        requestId: getRequestId(req),
+        category: 'PROFILE',
+        action: 'profile.updated',
+        outcome: 'SUCCESS',
+        uid: authUser.uid,
+        method: req.method,
+        path: req.originalUrl || req.path,
+        statusCode: 200,
+      });
 
-    res.json({
-      ...updated,
-      usage: subscriptionAuthority.getDailyUsage(authUser.uid),
-      mediaUsage: snapshot.mediaUsage,
-      persistenceMode: 'preview-memory',
-    });
+      res.json({
+        ...updated,
+        usage,
+        mediaUsage: snapshot.mediaUsage,
+        persistenceMode: persistenceMode(),
+      });
+    } catch {
+      res.status(500).json({ error: 'Unable to update profile right now.' });
+    }
   }
 );
 
@@ -623,7 +610,7 @@ app.put(
     });
     res.json({
       updated: true,
-      persistenceMode: 'preview-memory',
+      persistenceMode: persistenceMode(),
       message:
         'Password validated. In production deployment, Spring Boot + MySQL 8 securely hashes and persists password updates via BCrypt.',
     });
@@ -635,30 +622,33 @@ app.delete(
   requireAuth,
   readRateLimiter,
   rejectSpoofed,
-  (req: Request, res: Response) => {
+  async (req: Request, res: Response) => {
     const authUser = getVerifiedAuthUser(req)!;
     const body = (req.body ?? {}) as { confirmed?: unknown };
     if (body?.confirmed !== true) {
       res.status(400).json({ error: 'Account deletion must be explicitly confirmed.' });
       return;
     }
-    profilesByUid.delete(authUser.uid);
-    defaultAuditLogger.record({
-      requestId: getRequestId(req),
-      category: 'PROFILE',
-      action: 'profile.deleted',
-      outcome: 'SUCCESS',
-      uid: authUser.uid,
-      method: req.method,
-      path: req.originalUrl || req.path,
-      statusCode: 200,
-    });
-    res.json({
-      deleted: true,
-      persistenceMode: 'preview-memory',
-      message:
-        'Preview session reset. In production deployment, Spring Boot performs a soft-delete and invalidates all active tokens.',
-    });
+    try {
+      await persistenceStore.deleteProfile(authUser.uid);
+      defaultAuditLogger.record({
+        requestId: getRequestId(req),
+        category: 'PROFILE',
+        action: 'profile.deleted',
+        outcome: 'SUCCESS',
+        uid: authUser.uid,
+        method: req.method,
+        path: req.originalUrl || req.path,
+        statusCode: 200,
+      });
+      res.json({
+        deleted: true,
+        persistenceMode: persistenceMode(),
+        message: 'Server profile cleared.',
+      });
+    } catch {
+      res.status(500).json({ error: 'Unable to delete profile right now.' });
+    }
   }
 );
 
@@ -691,7 +681,7 @@ app.post(
         return;
       }
 
-      subscriptionAuthority.consumeDailyRequest(authUser.uid, 1);
+      const userUsage = await persistenceStore.consumeDailyRequest(authUser.uid, 1);
 
       const result = await runJudgeEvaluation(router, {
         question,
@@ -699,7 +689,7 @@ app.post(
         judgeModelId,
         evaluationType: 'JUDGE',
       });
-      subscriptionAuthority.recordUserUsage(authUser.uid, {
+      await persistenceStore.recordUserUsage(authUser.uid, {
         provider: 'gemini',
         modelId: judgeModelId,
         requestType: 'JUDGE',
@@ -708,7 +698,6 @@ app.post(
         inputTokens: Math.ceil(question.length / 4),
         outputTokens: Math.ceil(JSON.stringify(result.evaluation).length / 4),
       });
-      const userUsage = subscriptionAuthority.getDailyUsage(authUser.uid);
       defaultAuditLogger.record({
         requestId: getRequestId(req),
         category: 'AI',
@@ -779,14 +768,14 @@ app.post(
         return;
       }
 
-      subscriptionAuthority.consumeDailyRequest(authUser.uid, 1);
+      const userUsage = await persistenceStore.consumeDailyRequest(authUser.uid, 1);
 
       const result = await runBoundedDebate(router, {
         question,
         initialResponses,
         judgeModelId,
       });
-      subscriptionAuthority.recordUserUsage(authUser.uid, {
+      await persistenceStore.recordUserUsage(authUser.uid, {
         provider: 'gemini',
         modelId: judgeModelId,
         requestType: 'DEBATE',
@@ -795,7 +784,6 @@ app.post(
         inputTokens: Math.ceil(question.length / 4),
         outputTokens: Math.ceil(JSON.stringify(result).length / 4),
       });
-      const userUsage = subscriptionAuthority.getDailyUsage(authUser.uid);
       defaultAuditLogger.record({
         requestId: getRequestId(req),
         category: 'AI',
@@ -852,7 +840,7 @@ app.post(
         return;
       }
 
-      const activePlan = subscriptionAuthority.getActivePlan(authUser.uid);
+      const activePlan = await persistenceStore.getActivePlan(authUser.uid);
       const maxDocBytes = activePlan.maxDocSizeMb * 1024 * 1024;
       if (typeof body.pdfBase64 === 'string' && Math.floor((body.pdfBase64.length * 3) / 4) > maxDocBytes) {
         res.status(413).json({
@@ -867,7 +855,7 @@ app.post(
         return;
       }
 
-      subscriptionAuthority.consumeDailyRequest(authUser.uid, 1);
+      const usage = await persistenceStore.consumeDailyRequest(authUser.uid, 1);
 
       const result = await analyzeDocument({
         filename,
@@ -878,7 +866,7 @@ app.post(
         pdfBase64: typeof body.pdfBase64 === 'string' ? body.pdfBase64 : undefined,
       });
 
-      subscriptionAuthority.recordUserUsage(authUser.uid, {
+      await persistenceStore.recordUserUsage(authUser.uid, {
         provider: 'gemini',
         modelId: result.modelUsed,
         requestType: 'DOC_QA',
@@ -898,19 +886,21 @@ app.post(
         statusCode: 200,
       });
 
-      res.json({ ...result, usage: subscriptionAuthority.getDailyUsage(authUser.uid) });
+      res.json({ ...result, usage });
     } catch (err) {
       const code = err instanceof Error ? err.message : 'DOC_ERROR';
-      subscriptionAuthority.recordUserUsage(authUser.uid, {
-        provider: 'gemini',
-        modelId: 'gemini-3.5-flash-lite',
-        requestType: 'DOC_QA',
-        outcome: code === 'GEMINI_KEY_MISSING' ? 'UNCONFIGURED' : 'ERROR',
-        latencyMs: 0,
-        inputTokens: 0,
-        outputTokens: 0,
-        errorCode: code,
-      });
+      await persistenceStore
+        .recordUserUsage(authUser.uid, {
+          provider: 'gemini',
+          modelId: 'gemini-3.5-flash-lite',
+          requestType: 'DOC_QA',
+          outcome: code === 'GEMINI_KEY_MISSING' ? 'UNCONFIGURED' : 'ERROR',
+          latencyMs: 0,
+          inputTokens: 0,
+          outputTokens: 0,
+          errorCode: code,
+        })
+        .catch(() => {});
 
       if (code === 'DAILY_QUOTA_EXCEEDED') {
         res.status(429).json({
@@ -951,8 +941,9 @@ app.post(
   aiRateLimiter,
   async (req: Request, res: Response) => {
     const authUser = getVerifiedAuthUser(req)!;
-    const activePlan = subscriptionAuthority.getActivePlan(authUser.uid);
+    let activePlan = SERVER_PLANS.FREE;
     try {
+      activePlan = await persistenceStore.getActivePlan(authUser.uid);
       const body = (req.body ?? {}) as {
         mode?: unknown;
         text?: unknown;
@@ -970,8 +961,8 @@ app.post(
         return;
       }
 
-      subscriptionAuthority.consumeDailyRequest(authUser.uid, 1);
-      subscriptionAuthority.consumeMedia(authUser.uid, 'tts');
+      const usage = await persistenceStore.consumeDailyRequest(authUser.uid, 1);
+      const mediaUsage = await persistenceStore.consumeMedia(authUser.uid, 'tts');
       const result = await generateSpeechTts({
         mode,
         text: typeof body.text === 'string' ? body.text : undefined,
@@ -985,7 +976,7 @@ app.post(
         maxChars: activePlan.audioTtsMaxChars,
       });
 
-      subscriptionAuthority.recordUserUsage(authUser.uid, {
+      await persistenceStore.recordUserUsage(authUser.uid, {
         provider: 'gemini',
         modelId: result.modelUsed,
         requestType: 'AUDIO_TTS',
@@ -1007,21 +998,23 @@ app.post(
 
       res.json({
         ...result,
-        mediaUsage: subscriptionAuthority.getSnapshot(authUser.uid).mediaUsage,
-        usage: subscriptionAuthority.getDailyUsage(authUser.uid),
+        mediaUsage,
+        usage,
       });
     } catch (err) {
       const code = err instanceof Error ? err.message : 'TTS_ERROR';
-      subscriptionAuthority.recordUserUsage(authUser.uid, {
-        provider: 'gemini',
-        modelId: 'gemini-3.8-flash-lite-tts',
-        requestType: 'AUDIO_TTS',
-        outcome: code === 'GEMINI_KEY_MISSING' ? 'UNCONFIGURED' : 'ERROR',
-        latencyMs: 0,
-        inputTokens: 0,
-        outputTokens: 0,
-        errorCode: code,
-      });
+      await persistenceStore
+        .recordUserUsage(authUser.uid, {
+          provider: 'gemini',
+          modelId: 'gemini-3.8-flash-lite-tts',
+          requestType: 'AUDIO_TTS',
+          outcome: code === 'GEMINI_KEY_MISSING' ? 'UNCONFIGURED' : 'ERROR',
+          latencyMs: 0,
+          inputTokens: 0,
+          outputTokens: 0,
+          errorCode: code,
+        })
+        .catch(() => {});
 
       if (code === 'DAILY_QUOTA_EXCEEDED') {
         res.status(429).json({
@@ -1082,8 +1075,9 @@ app.post(
   aiRateLimiter,
   async (req: Request, res: Response) => {
     const authUser = getVerifiedAuthUser(req)!;
-    const activePlan = subscriptionAuthority.getActivePlan(authUser.uid);
+    let activePlan = SERVER_PLANS.FREE;
     try {
+      activePlan = await persistenceStore.getActivePlan(authUser.uid);
       const body = (req.body ?? {}) as {
         audioBase64?: unknown;
         mimeType?: unknown;
@@ -1096,8 +1090,8 @@ app.post(
         return;
       }
 
-      subscriptionAuthority.consumeDailyRequest(authUser.uid, 1);
-      subscriptionAuthority.consumeMedia(authUser.uid, 'transcribe');
+      const usage = await persistenceStore.consumeDailyRequest(authUser.uid, 1);
+      const mediaUsage = await persistenceStore.consumeMedia(authUser.uid, 'transcribe');
       const result = await transcribeAudio({
         audioBase64,
         mimeType,
@@ -1105,7 +1099,7 @@ app.post(
         promptHint: typeof body.promptHint === 'string' ? body.promptHint.slice(0, 500) : undefined,
       });
 
-      subscriptionAuthority.recordUserUsage(authUser.uid, {
+      await persistenceStore.recordUserUsage(authUser.uid, {
         provider: 'gemini',
         modelId: result.modelUsed,
         requestType: 'AUDIO_TRANSCRIBE',
@@ -1127,21 +1121,23 @@ app.post(
 
       res.json({
         ...result,
-        mediaUsage: subscriptionAuthority.getSnapshot(authUser.uid).mediaUsage,
-        usage: subscriptionAuthority.getDailyUsage(authUser.uid),
+        mediaUsage,
+        usage,
       });
     } catch (err) {
       const code = err instanceof Error ? err.message : 'TRANSCRIBE_ERROR';
-      subscriptionAuthority.recordUserUsage(authUser.uid, {
-        provider: 'gemini',
-        modelId: 'gemini-3.5-transcribe',
-        requestType: 'AUDIO_TRANSCRIBE',
-        outcome: code === 'GEMINI_KEY_MISSING' ? 'UNCONFIGURED' : 'ERROR',
-        latencyMs: 0,
-        inputTokens: 0,
-        outputTokens: 0,
-        errorCode: code,
-      });
+      await persistenceStore
+        .recordUserUsage(authUser.uid, {
+          provider: 'gemini',
+          modelId: 'gemini-3.5-transcribe',
+          requestType: 'AUDIO_TRANSCRIBE',
+          outcome: code === 'GEMINI_KEY_MISSING' ? 'UNCONFIGURED' : 'ERROR',
+          latencyMs: 0,
+          inputTokens: 0,
+          outputTokens: 0,
+          errorCode: code,
+        })
+        .catch(() => {});
 
       if (code === 'DAILY_QUOTA_EXCEEDED') {
         res.status(429).json({
@@ -1191,8 +1187,9 @@ app.post(
   aiRateLimiter,
   async (req: Request, res: Response) => {
     const authUser = getVerifiedAuthUser(req)!;
-    const activePlan = subscriptionAuthority.getActivePlan(authUser.uid);
+    let activePlan = SERVER_PLANS.FREE;
     try {
+      activePlan = await persistenceStore.getActivePlan(authUser.uid);
       const body = (req.body ?? {}) as {
         imageBase64?: unknown;
         mimeType?: unknown;
@@ -1206,8 +1203,8 @@ app.post(
         return;
       }
 
-      subscriptionAuthority.consumeDailyRequest(authUser.uid, 1);
-      subscriptionAuthority.consumeMedia(authUser.uid, 'vision');
+      const usage = await persistenceStore.consumeDailyRequest(authUser.uid, 1);
+      const mediaUsage = await persistenceStore.consumeMedia(authUser.uid, 'vision');
       const result = await analyzeImage({
         imageBase64,
         mimeType,
@@ -1216,7 +1213,7 @@ app.post(
         maxSizeMb: activePlan.maxDocSizeMb,
       });
 
-      subscriptionAuthority.recordUserUsage(authUser.uid, {
+      await persistenceStore.recordUserUsage(authUser.uid, {
         provider: 'gemini',
         modelId: result.modelUsed,
         requestType: 'IMAGE_ANALYZE',
@@ -1238,21 +1235,23 @@ app.post(
 
       res.json({
         ...result,
-        mediaUsage: subscriptionAuthority.getSnapshot(authUser.uid).mediaUsage,
-        usage: subscriptionAuthority.getDailyUsage(authUser.uid),
+        mediaUsage,
+        usage,
       });
     } catch (err) {
       const code = err instanceof Error ? err.message : 'VISION_ERROR';
-      subscriptionAuthority.recordUserUsage(authUser.uid, {
-        provider: 'gemini',
-        modelId: activePlan.visionModel,
-        requestType: 'IMAGE_ANALYZE',
-        outcome: code === 'GEMINI_KEY_MISSING' ? 'UNCONFIGURED' : 'ERROR',
-        latencyMs: 0,
-        inputTokens: 0,
-        outputTokens: 0,
-        errorCode: code,
-      });
+      await persistenceStore
+        .recordUserUsage(authUser.uid, {
+          provider: 'gemini',
+          modelId: activePlan.visionModel,
+          requestType: 'IMAGE_ANALYZE',
+          outcome: code === 'GEMINI_KEY_MISSING' ? 'UNCONFIGURED' : 'ERROR',
+          latencyMs: 0,
+          inputTokens: 0,
+          outputTokens: 0,
+          errorCode: code,
+        })
+        .catch(() => {});
 
       if (code === 'DAILY_QUOTA_EXCEEDED') {
         res.status(429).json({
@@ -1302,8 +1301,9 @@ app.post(
   aiRateLimiter,
   async (req: Request, res: Response) => {
     const authUser = getVerifiedAuthUser(req)!;
-    const activePlan = subscriptionAuthority.getActivePlan(authUser.uid);
+    let activePlan = SERVER_PLANS.FREE;
     try {
+      activePlan = await persistenceStore.getActivePlan(authUser.uid);
       const body = (req.body ?? {}) as {
         topic?: unknown;
         preferredType?: unknown;
@@ -1324,8 +1324,8 @@ app.post(
           ? rawType
           : 'auto';
 
-      subscriptionAuthority.consumeDailyRequest(authUser.uid, 1);
-      subscriptionAuthority.consumeMedia(authUser.uid, 'visual');
+      const usage = await persistenceStore.consumeDailyRequest(authUser.uid, 1);
+      const mediaUsage = await persistenceStore.consumeMedia(authUser.uid, 'visual');
       const result = await generateVisualExplanation({
         topic,
         preferredType,
@@ -1333,7 +1333,7 @@ app.post(
         maxNodes: activePlan.visualMaxNodes,
       });
 
-      subscriptionAuthority.recordUserUsage(authUser.uid, {
+      await persistenceStore.recordUserUsage(authUser.uid, {
         provider: 'gemini',
         modelId: result.modelUsed,
         requestType: 'VISUAL_EXPLAIN',
@@ -1355,21 +1355,23 @@ app.post(
 
       res.json({
         ...result,
-        mediaUsage: subscriptionAuthority.getSnapshot(authUser.uid).mediaUsage,
-        usage: subscriptionAuthority.getDailyUsage(authUser.uid),
+        mediaUsage,
+        usage,
       });
     } catch (err) {
       const code = err instanceof Error ? err.message : 'VISUAL_ERROR';
-      subscriptionAuthority.recordUserUsage(authUser.uid, {
-        provider: 'gemini',
-        modelId: activePlan.visionModel,
-        requestType: 'VISUAL_EXPLAIN',
-        outcome: code === 'GEMINI_KEY_MISSING' ? 'UNCONFIGURED' : 'ERROR',
-        latencyMs: 0,
-        inputTokens: 0,
-        outputTokens: 0,
-        errorCode: code,
-      });
+      await persistenceStore
+        .recordUserUsage(authUser.uid, {
+          provider: 'gemini',
+          modelId: activePlan.visionModel,
+          requestType: 'VISUAL_EXPLAIN',
+          outcome: code === 'GEMINI_KEY_MISSING' ? 'UNCONFIGURED' : 'ERROR',
+          latencyMs: 0,
+          inputTokens: 0,
+          outputTokens: 0,
+          errorCode: code,
+        })
+        .catch(() => {});
 
       if (code === 'DAILY_QUOTA_EXCEEDED') {
         res.status(429).json({
@@ -1409,8 +1411,9 @@ app.post(
   aiRateLimiter,
   async (req: Request, res: Response) => {
     const authUser = getVerifiedAuthUser(req)!;
-    const activePlan = subscriptionAuthority.getActivePlan(authUser.uid);
+    let activePlan = SERVER_PLANS.FREE;
     try {
+      activePlan = await persistenceStore.getActivePlan(authUser.uid);
       const body = (req.body ?? {}) as {
         prompt?: unknown;
         aspectRatio?: unknown;
@@ -1442,8 +1445,8 @@ app.post(
 
       const seed = typeof body.seed === 'number' && Number.isFinite(body.seed) ? body.seed : undefined;
 
-      subscriptionAuthority.consumeDailyRequest(authUser.uid, 1);
-      subscriptionAuthority.consumeMedia(authUser.uid, 'imageGen');
+      const usage = await persistenceStore.consumeDailyRequest(authUser.uid, 1);
+      const mediaUsage = await persistenceStore.consumeMedia(authUser.uid, 'imageGen');
       const result = await generateFreeImage({
         prompt,
         aspectRatio,
@@ -1452,7 +1455,7 @@ app.post(
         maxDimension: activePlan.imageGenMaxDim,
       });
 
-      subscriptionAuthority.recordUserUsage(authUser.uid, {
+      await persistenceStore.recordUserUsage(authUser.uid, {
         provider: result.providerUsed,
         modelId: result.providerUsed === 'pollinations' ? 'pollinations-free' : 'ai-horde-sd',
         requestType: 'IMAGE_GENERATE',
@@ -1474,21 +1477,23 @@ app.post(
 
       res.json({
         ...result,
-        mediaUsage: subscriptionAuthority.getSnapshot(authUser.uid).mediaUsage,
-        usage: subscriptionAuthority.getDailyUsage(authUser.uid),
+        mediaUsage,
+        usage,
       });
     } catch (err) {
       const code = err instanceof Error ? err.message : 'IMAGE_GEN_ERROR';
-      subscriptionAuthority.recordUserUsage(authUser.uid, {
-        provider: 'pollinations',
-        modelId: 'free-image-router',
-        requestType: 'IMAGE_GENERATE',
-        outcome: 'ERROR',
-        latencyMs: 0,
-        inputTokens: 0,
-        outputTokens: 0,
-        errorCode: code,
-      });
+      await persistenceStore
+        .recordUserUsage(authUser.uid, {
+          provider: 'pollinations',
+          modelId: 'free-image-router',
+          requestType: 'IMAGE_GENERATE',
+          outcome: 'ERROR',
+          latencyMs: 0,
+          inputTokens: 0,
+          outputTokens: 0,
+          errorCode: code,
+        })
+        .catch(() => {});
 
       if (code === 'DAILY_QUOTA_EXCEEDED') {
         res.status(429).json({

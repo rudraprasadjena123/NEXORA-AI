@@ -710,7 +710,6 @@ export const nexoraApi = {
         imageGenUsed?: number;
         imageGenLimit?: number;
       };
-      firestoreSync?: import('./firestoreStore').FirestoreBillingSyncInput;
       message: string;
     }>('/api/v1/plans/demo/activate', { method: 'POST' }),
 
@@ -752,7 +751,6 @@ export const nexoraApi = {
         imageGenUsed?: number;
         imageGenLimit?: number;
       };
-      firestoreSync?: import('./firestoreStore').FirestoreBillingSyncInput;
       message?: string;
     }>('/api/v1/plans/upgrade', {
       method: 'POST',
@@ -812,7 +810,6 @@ export const nexoraApi = {
         imageGenUsed?: number;
         imageGenLimit?: number;
       };
-      firestoreSync?: import('./firestoreStore').FirestoreBillingSyncInput;
       message?: string;
     }>('/api/v1/plans/verify-payment', {
       method: 'POST',
@@ -869,7 +866,6 @@ export const nexoraApi = {
         imageGenUsed?: number;
         imageGenLimit?: number;
       };
-      firestoreSync?: import('./firestoreStore').FirestoreBillingSyncInput;
       message?: string;
     }>('/api/v1/plans/cancel', { method: 'POST' }),
 
@@ -895,7 +891,6 @@ export const nexoraApi = {
         imageGenUsed?: number;
         imageGenLimit?: number;
       };
-      firestoreSync?: import('./firestoreStore').FirestoreBillingSyncInput;
       message?: string;
     }>('/api/v1/plans/downgrade', { method: 'POST' }),
 

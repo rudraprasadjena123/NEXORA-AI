@@ -3,10 +3,11 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import http from 'node:http';
 import express, { type Request, type Response } from 'express';
-import { createFirebaseTokenVerifier, type VerifiedAuthUser } from '../ai/authVerifier';
+import { createFirebaseTokenVerifier } from '../ai/authVerifier';
 import { createBillingRouter } from '../ai/billingRoutes';
+import { InMemoryFirestoreDatabase, ServerPersistenceStore } from '../ai/firestorePersistence';
 import { SERVER_PLANS } from '../ai/plans';
-import { RazorpayOrderStore, computeRazorpayWebhookSignature } from '../ai/razorpayBilling';
+import { computeRazorpayWebhookSignature } from '../ai/razorpayBilling';
 import { SecurityAuditLogger, redactSensitiveText } from '../ai/securityAudit';
 import {
   apiNotFoundHandler,
@@ -17,7 +18,6 @@ import {
   getVerifiedAuthUser,
   requestContextMiddleware,
 } from '../ai/securityMiddleware';
-import { SubscriptionAuthority } from '../ai/subscriptionAuthority';
 import {
   SlidingWindowRateLimiter,
   createPerUserRateLimitMiddleware,
@@ -69,7 +69,7 @@ function signTestToken(
 interface SecurityHarness {
   baseUrl: string;
   audit: SecurityAuditLogger;
-  authority: SubscriptionAuthority;
+  store: ServerPersistenceStore;
   tokenFor: (uid: string, expOffsetSec?: number) => string;
   advanceMs: (deltaMs: number) => void;
   close: () => Promise<void>;
@@ -82,11 +82,12 @@ async function createSecurityHarness(options: { aiRateLimit?: number } = {}): Pr
   process.env.RAZORPAY_WEBHOOK_SECRET = TEST_WEBHOOK_SECRET;
 
   const audit = new SecurityAuditLogger({ emitToConsole: false });
-  const authority = new SubscriptionAuthority({
+  const db = new InMemoryFirestoreDatabase();
+  const store = new ServerPersistenceStore({
+    adapter: db.createAdapter(),
     signingSecret: 'security-test-signing-secret-xyz',
     nowMs: () => currentTimeMs,
   });
-  const orders = new RazorpayOrderStore({ nowMs: () => currentTimeMs });
   const verifier = createFirebaseTokenVerifier({
     projectId: TEST_PROJECT_ID,
     nowMs: () => currentTimeMs,
@@ -116,14 +117,6 @@ async function createSecurityHarness(options: { aiRateLimit?: number } = {}): Pr
     }
   );
 
-  const profilesByUid = new Map<string, { id: string; fullName: string; theme: string }>();
-  const getOrCreateProfile = (user: VerifiedAuthUser) => {
-    const existing = profilesByUid.get(user.uid);
-    if (existing) return existing;
-    const created = { id: user.uid, fullName: user.name || 'User', theme: 'light' };
-    profilesByUid.set(user.uid, created);
-    return created;
-  };
 
   const app = express();
   app.disable('x-powered-by');
@@ -142,49 +135,49 @@ async function createSecurityHarness(options: { aiRateLimit?: number } = {}): Pr
   app.use(
     '/api/v1/plans',
     createBillingRouter({
-      authority,
-      orders,
+      store,
       tokenVerifier: verifier,
       audit,
-      getDailyUsage: (uid) =>
-        uid ? authority.getDailyUsage(uid) : { used: 0, limit: SERVER_PLANS.FREE.dailyRequestsLimit },
     })
   );
 
-  app.get('/api/v1/usage/summary', requireAuth, rejectSpoofed, (req: Request, res: Response) => {
+  app.get('/api/v1/usage/summary', requireAuth, rejectSpoofed, async (req: Request, res: Response) => {
     const user = getVerifiedAuthUser(req)!;
-    res.json(authority.getUserUsageSummary(user.uid));
+    res.json(await store.getUserUsageSummary(user.uid));
   });
 
-  app.get('/api/v1/profile', requireAuth, rejectSpoofed, (req: Request, res: Response) => {
+  app.get('/api/v1/profile', requireAuth, rejectSpoofed, async (req: Request, res: Response) => {
     const user = getVerifiedAuthUser(req)!;
-    res.json({ ...getOrCreateProfile(user), plan: authority.getActivePlan(user.uid).tier });
+    const [profile, plan] = await Promise.all([
+      store.getOrCreateProfile(user),
+      store.getActivePlan(user.uid),
+    ]);
+    res.json({ ...profile, plan: plan.tier });
   });
 
-  app.put('/api/v1/profile', requireAuth, rejectSpoofed, (req: Request, res: Response) => {
+  app.put('/api/v1/profile', requireAuth, rejectSpoofed, async (req: Request, res: Response) => {
     const user = getVerifiedAuthUser(req)!;
-    const current = getOrCreateProfile(user);
     const body = (req.body ?? {}) as { fullName?: unknown; theme?: unknown };
-    const updated = {
-      ...current,
-      fullName: typeof body.fullName === 'string' ? body.fullName : current.fullName,
-      theme: typeof body.theme === 'string' ? body.theme : current.theme,
-    };
-    profilesByUid.set(user.uid, updated);
+    const updated = await store.updateProfile(user, {
+      ...(typeof body.fullName === 'string' ? { fullName: body.fullName } : {}),
+      ...(body.theme === 'light' || body.theme === 'dark' || body.theme === 'system'
+        ? { theme: body.theme }
+        : {}),
+    });
     res.json(updated);
   });
 
-  app.delete('/api/v1/profile', requireAuth, rejectSpoofed, (req: Request, res: Response) => {
+  app.delete('/api/v1/profile', requireAuth, rejectSpoofed, async (req: Request, res: Response) => {
     const user = getVerifiedAuthUser(req)!;
-    profilesByUid.delete(user.uid);
+    await store.deleteProfile(user.uid);
     res.json({ deleted: true });
   });
 
-  app.post('/api/v1/arena/ask', requireAuth, rejectSpoofed, aiRateLimiter, (req: Request, res: Response) => {
+  app.post('/api/v1/arena/ask', requireAuth, rejectSpoofed, aiRateLimiter, async (req: Request, res: Response) => {
     const user = getVerifiedAuthUser(req)!;
     try {
-      const usage = authority.consumeDailyRequest(user.uid, 1);
-      authority.recordUserUsage(user.uid, {
+      const usage = await store.consumeDailyRequest(user.uid, 1);
+      await store.recordUserUsage(user.uid, {
         provider: 'gemini',
         modelId: 'gemini-3.5-flash-lite',
         requestType: 'ARENA',
@@ -236,7 +229,7 @@ async function createSecurityHarness(options: { aiRateLimit?: number } = {}): Pr
   return {
     baseUrl,
     audit,
-    authority,
+    store,
     tokenFor: (uid: string, expOffsetSec = 3600) =>
       signTestToken(privateKey, { uid, nowSec: Math.floor(currentTimeMs / 1000), expOffsetSec }),
     advanceMs: (deltaMs: number) => {
@@ -508,7 +501,7 @@ describe('Backend security controls', () => {
 
     // UTC day rollover resets User A's daily count cleanly
     activeHarness.advanceMs(24 * 60 * 60 * 1000);
-    assert.equal(activeHarness.authority.getDailyUsage('user_alpha').used, 0);
+    assert.equal((await activeHarness.store.getDailyUsage('user_alpha')).used, 0);
   });
 
   it('enforces per-user sliding-window rate limits without throttling other users', async () => {
